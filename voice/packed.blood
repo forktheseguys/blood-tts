@@ -23,7 +23,7 @@ pub fn speech_image(folder: str) -> std.ReadMap needs { std.sys.Fs } fails { Mod
         }
     }
     if file.len() == 0 {
-        let _ = try file.close()
+        file.close() catch { _ => fail .Read(path.clone()) }
         fail .Invalid("speech.pack")
     }
     move file
