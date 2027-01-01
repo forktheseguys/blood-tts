@@ -9,3 +9,17 @@ test "letter names, plural initials, proper names and emphatic caps" {
         assert spoken(lex, "HELLO, WORLD!") == "həlˈO, wˈɜɹld!"
     }
 }
+
+test "degrees and short ampersand names reach the letter readings after normalization" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, normalize("Ph.D.")) == "pˌiˌAʧdˈi."
+        assert spoken(lex, normalize("PhD")) == "pˌiˌAʧdˈi"
+        assert spoken(lex, normalize("Ph.D.s")) == "pˌiˌAʧdˈiz"
+        assert spoken(lex, normalize("M.D., B.A., M.A.")) == "ˌɛmdˈi, bˌiˈA, ˌɛmˈA."
+        assert spoken(lex, normalize("AT&T")) == "ˌAtˈi ænd tˈi"
+        assert spoken(lex, normalize("Q&A")) == "kjˈu ænd ˈA"
+        assert spoken(lex, normalize("R&D")) == "ˈɑɹ ænd dˈi"
+        assert spoken(lex, normalize("B&B")) == "bˈi ænd bˈi"
+    }
+}

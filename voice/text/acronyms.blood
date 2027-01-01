@@ -23,7 +23,7 @@ priv fn spell_letters(word: str) -> str {
 }
 
 priv fn initialism(word: str) -> bool {
-    lex_member(word, " AM US IT ID LA DC OS WHO LED SAT DOE GI MOD BA MA ER DA ")
+    lex_member(word, " AM US IT ID LA DC OS WHO LED SAT DOE GI MOD BA MA MD PHD ER DA ")
 }
 
 // A lone uppercase headword can be an initialism. In an uppercase sentence

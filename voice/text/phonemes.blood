@@ -87,7 +87,14 @@ pub fn Lexicon.phonemes(lex: Lexicon, text: str, guess: str -> str,
             continue
         }
         let tag = reading_tag(lex.model, parts, i)
-        if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {
+        // The normalizer reads & as "and". A lone capital on the other
+        // side distinguishes a short initialism (AT&T) from AT HOME.
+        if part.word.len() == 2 && capital_letters(part.word) &&
+            (i + 2 < n && parts[i + 1].word == "and" && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word) ||
+            i >= 2 && parts[i - 1].word == "and" && parts[i - 2].word.len() == 1 && capital(parts[i - 2].word)) {
+            sounds.push(spell_letters(part.word))
+        }
+        else if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {
             sounds.push(stress(lookup(lex, part.key, tag, false), true))
         }
         else if tag == 10 { sounds.push(folded_lookup(lex, "lead")) }

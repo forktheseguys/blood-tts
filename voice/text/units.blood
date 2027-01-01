@@ -46,16 +46,18 @@ priv fn unit_name(symbol: str, one: bool) -> str {
     if one { unit } else { "${unit}s" }
 }
 
-priv fn rate_unit(s: str) -> str {
+priv fn rate_unit(s: str, price: bool = false) -> str {
     match std.text.ascii_lower_str(s) {
         "s" => "second"
         "h" => "hour"
         "wk" => "week"
         "mo" => "month"
         "yr" => "year"
+        "second" | "minute" | "hour" | "day" | "week" | "month" | "year" => std.text.ascii_lower_str(s)
         _ => {
             let unit = unit_name(s, true)
-            if unit.is_empty() { s.clone() } else { unit }
+            // A price can be per seat or per ticket, not just per unit.
+            if price && unit.is_empty() { s.clone() } else { unit }
         }
     }
 }
@@ -94,8 +96,9 @@ priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
         if temp == "C" { return .Some(("$unit Celsius", j + 2)) }
         if temp == "F" { return .Some(("$unit Fahrenheit", j + 2)) }
     }
-    if next == "/" && std.text.ascii_lower_str(tok(t, j + 2)) is "s" | "sec" | "min" | "h" | "hr" {
-        return .Some(("$unit per ${rate_unit(tok(t, j + 2))}", j + 3))
+    if next == "/" {
+        let per = rate_unit(tok(t, j + 2))
+        if !per.is_empty() { return .Some(("$unit per $per", j + 3)) }
     }
     if next == "." && adjacent(t, j + 1) && !final_dot(t, j + 1) && !capital(tok(t, j + 2)) {
         return .Some((unit, j + 2))

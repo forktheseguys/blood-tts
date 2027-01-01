@@ -224,6 +224,12 @@ priv fn street_suffix(t: [Token], i: u64) -> bool {
     i >= 3 && tok(t, i - 2) == "." && std.text.eq_ignore_ascii_case(tok(t, i - 3), "st")
 }
 
+// Keep a tight plural with the initials. A separated s is a new word.
+priv fn dotted_letters(t: [Token], dot: u64, letters: str) -> (str, u64) {
+    if letters.len() > 1 && adjacent(t, dot + 1) && tok(t, dot + 1) == "s" { return ("${letters}s", dot + 2) }
+    (letters.clone(), if keep_period(t, dot) { dot } else { dot + 1 })
+}
+
 priv fn name_reading(t: [Token], i: u64) -> (str, u64) {
     let r = roman(t, i)
     if !r.is_empty() { return (r, i + 1) }
@@ -238,7 +244,7 @@ priv fn name_reading(t: [Token], i: u64) -> (str, u64) {
         let after = tok(t, i + 2)
         if key == "ph" && adjacent(t, i + 2) && std.text.eq_ignore_ascii_case(after, "d") {
             let end = i + 3
-            if tok(t, end) == "." && !keep_period(t, end) { end += 1 }
+            if tok(t, end) == "." { return dotted_letters(t, end, "PhD") }
             return ("PhD", end)
         }
         if tok(t, i + 3) == "." && !(capital(s) && capital(after)) {
@@ -263,7 +269,7 @@ priv fn name_reading(t: [Token], i: u64) -> (str, u64) {
                 letters.push(tok(t, j + 1))
                 j += 2
             }
-            return (letters, if keep_period(t, j) { j } else { j + 1 })
+            return dotted_letters(t, j, letters)
         }
         let expansion = abbreviation_at(t, i, after)
         if !expansion.is_empty() {

@@ -303,7 +303,7 @@ priv fn read_token(t: [Token], i: u64) -> (str, u64) {
     if s is "$$" | "£" | "€" | "¥" {
         if money(t, i) is .Some((price, j)) {
             if tok(t, j) == "/" && alphabetic(tok(t, j + 1)) && adjacent(t, j + 1) {
-                let per = rate_unit(tok(t, j + 1))
+                let per = rate_unit(tok(t, j + 1), true)
                 return ("$price per $per", j + 2)
             }
             return (price, j)

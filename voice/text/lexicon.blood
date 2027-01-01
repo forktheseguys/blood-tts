@@ -45,6 +45,9 @@ priv fn folded_lookup(lex: Lexicon, key: str) -> str {
 }
 
 priv fn known_word(lex: Lexicon, word: str, tag: u8) -> str {
+    // Mixed-case degree initials must not fall through to word guessing.
+    if word == "PhD" { return spell_letters("PHD") }
+    if word is "PhDs" | "PhD's" { return add_s(spell_letters("PHD")) }
     if capital_letters(word) {
         if word == "I" { return "ˌI" }
         return capitals(lex, word, tag)
