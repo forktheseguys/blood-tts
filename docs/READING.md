@@ -111,7 +111,7 @@ boundary is not by itself evidence for an expansion or a cut.
   Prefer letters for bare `3M`, `5K` and `10K`; a currency sign, a decimal,
   a plural count or financial context can select the magnitude instead.
 
-The current suite has 1,021 readings and 657 incremental split examples.
+The current suite has 1,021 readings and 663 incremental split examples.
 `tests/readings.tsv` contains raw text, reading and sentence count, separated
 by tabs. `tests/splits.tsv` has one sample per line. Run `sh checks/normalize.sh`
 with `lint`, `tests`, then `check`. Blood loads the whole workspace and runs

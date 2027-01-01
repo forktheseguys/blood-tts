@@ -17,9 +17,32 @@ test "degrees and short ampersand names reach the letter readings after normaliz
         assert spoken(lex, normalize("PhD")) == "pˌiˌAʧdˈi"
         assert spoken(lex, normalize("Ph.D.s")) == "pˌiˌAʧdˈiz"
         assert spoken(lex, normalize("M.D., B.A., M.A.")) == "ˌɛmdˈi, bˌiˈA, ˌɛmˈA."
-        assert spoken(lex, normalize("AT&T")) == "ˌAtˈi ænd tˈi"
+        assert lex.read_sentence(sentences("AT&T")[0], { _ => "?" }) == "ˌAtˈi ænd tˈi"
         assert spoken(lex, normalize("Q&A")) == "kjˈu ænd ˈA"
         assert spoken(lex, normalize("R&D")) == "ˈɑɹ ænd dˈi"
         assert spoken(lex, normalize("B&B")) == "bˈi ænd bˈi"
+    }
+}
+
+test "only a written ampersand cues short initials, even across feeds" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        let inputs = ["AT&T", "AB&C", "NO & I", "R&D", "R & D", "Q&A", "B&B",
+            "NO and I", "AT and T", "C and NO", "C & NO", "NO and I and NO & I"]
+        let expected = ["ˌAtˈi ænd tˈi", "ˌAbˈi ænd sˈi", "ˌɛnˈO ænd ˌI", "ˈɑɹ ænd dˈi", "ˈɑɹ ænd dˈi", "kjˈu ænd ˈA", "bˈi ænd bˈi",
+            "nˈO ænd ˌI", "ˈæt ænd tˈi", "sˈi ænd nˈO", "sˈi ænd ˌɛnˈO", "nˈO ænd ˌI ænd ˌɛnˈO ænd ˌI"]
+        for i in 0..inputs.len() {
+            let input = inputs[i]
+            let lower = std.text.ascii_lower_str(input)
+            assert lex.read_sentence(sentences(lower)[0], { _ => "?" }) == spoken(lex, normalize(lower))
+            for cut in 0..=input.len() {
+                let chunks = Sentences.new()
+                assert chunks.feed(input[..cut]).is_empty()
+                assert chunks.feed(input[cut..]).is_empty()
+                let sentence = chunks.finish()
+                assert sentence.len() == 1 && sentence[0].words == normalize(input)
+                assert lex.read_sentence(sentence[0], { _ => "?" }) == expected[i]
+            }
+        }
     }
 }

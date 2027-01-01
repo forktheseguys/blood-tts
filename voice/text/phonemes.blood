@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace voice.text
 
-priv struct LexPart { word: str, key: str, space: bool }
+priv struct LexPart { word: str, key: str, space: bool, amp: bool = false }
 
 priv fn latin_letter(c: u32) -> bool {
     (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
     (c >= 192 && c <= 591 && c != 215 && c != 247) || (c >= 7680 && c <= 7935)
 }
 
-priv fn lex_parts(lex: Lexicon, text: str) -> Vec<LexPart> {
+priv fn lex_parts(lex: Lexicon, text: str, amps: [u64]) -> Vec<LexPart> {
+    let index: u64 = 0
     let parts: Vec<LexPart> = []
     let spaced = false
     let quoted = false
@@ -47,7 +48,9 @@ priv fn lex_parts(lex: Lexicon, text: str) -> Vec<LexPart> {
                 word = text[after_first..end].clone()
                 key = std.text.lower(word).replace("’", "'")
             }
-            parts.push(LexPart { word, key, space: spaced })
+            let amp = index < amps.len() && amps[index] == first
+            if amp { index += 1 }
+            parts.push(LexPart { word, key, space: spaced, amp })
             spaced = false
             if single && trailing {
                 parts.push(LexPart { word: "”", key: "", space: false })
@@ -75,7 +78,17 @@ priv fn lex_parts(lex: Lexicon, text: str) -> Vec<LexPart> {
 /// reductions use the following *sound*, not the next letter.
 pub fn Lexicon.phonemes(lex: Lexicon, text: str, guess: str -> str,
     stop: voice.Stop = voice.Stop.new()) -> str {
-    let parts = lex_parts(lex, text)
+    pronounce(lex, text, guess, stop, [])
+}
+
+/// Use a sentence from the normalizer to distinguish an ampersand from prose.
+pub fn Lexicon.read_sentence(lex: Lexicon, sentence: Sentence, guess: str -> str,
+    stop: voice.Stop = voice.Stop.new()) -> str {
+    pronounce(lex, sentence.words, guess, stop, sentence.amps)
+}
+
+priv fn pronounce(lex: Lexicon, text: str, guess: str -> str, stop: voice.Stop, amps: [u64]) -> str {
+    let parts = lex_parts(lex, text, amps)
     let emphatic = emphatic_sentence(text, parts)
     let sounds: Vec<str> = []
     let n = parts.len()
@@ -87,11 +100,10 @@ pub fn Lexicon.phonemes(lex: Lexicon, text: str, guess: str -> str,
             continue
         }
         let tag = reading_tag(lex.model, parts, i)
-        // The normalizer reads & as "and". A lone capital on the other
-        // side distinguishes a short initialism (AT&T) from AT HOME.
+        // Only the written symbol cues initials. “NO and I” stays prose.
         if part.word.len() == 2 && capital_letters(part.word) &&
-            (i + 2 < n && parts[i + 1].word == "and" && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word) ||
-            i >= 2 && parts[i - 1].word == "and" && parts[i - 2].word.len() == 1 && capital(parts[i - 2].word)) {
+            (i + 2 < n && parts[i + 1].amp && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word) ||
+            i >= 2 && parts[i - 1].amp && parts[i - 2].word.len() == 1 && capital(parts[i - 2].word)) {
             sounds.push(spell_letters(part.word))
         }
         else if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {

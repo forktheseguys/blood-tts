@@ -74,8 +74,8 @@ case ${1:-} in
         suite session 2 session
         suite early-sound 3 early
         readings=$(fixtures readings 1021)
-        splits=$(fixtures splits 657)
-        contrasts=$(fixtures pronunciations 172)
+        splits=$(fixtures splits 663)
+        contrasts=$(fixtures pronunciations 204)
         sentences=$(fixtures phonemes 1009)
         judged=$(fixtures heteronyms 513)
         run unit "$BLOOD" test --release --show-output --timeout=150 voice & unit=$!

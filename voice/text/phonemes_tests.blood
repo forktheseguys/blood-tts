@@ -41,7 +41,7 @@ test "choose readings from the surrounding words" {
         for row in rows {
             let fields = row.split("\t")
             assert fields.len() == 3
-            let input = lex_parts(lex, fields[0])
+            let input = lex_parts(lex, fields[0], [])
             let got = spoken(lex, fields[0]).replace(".", "").replace("?", "").replace(",", "").replace("!", "").split(" ")
             let found = false
             let column: u64 = 0

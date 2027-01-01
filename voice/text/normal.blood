@@ -11,7 +11,8 @@ pub fn normalize(text: str) -> str {
     out
 }
 
-priv fn render(t: [Token]) -> str {
+priv fn render(t: [Token], paragraph_end: bool) -> Sentence {
+    let amps: Vec<u64> = []
     let out = ""
     let i: u64 = 0
     let tight = false
@@ -24,10 +25,12 @@ priv fn render(t: [Token]) -> str {
             let left = adjacent(t, i) && (quote || word == "-")
             if !out.is_empty() && !tight && !left && !close { out.push(" ") }
             tight = word == "(" || ((quote || word == "-") && adjacent(t, end) && tok(t, end) != "=")
+            if word == "and" && tok(t, i) == "&" { amps.push(out.len()) }
             out.push(word)
             if alphabetic(word) { speech = true }
         }
         i = end
     }
-    if speech { out } else { "" }
+    if !speech { out = "" }
+    Sentence { words: out, paragraph_end, amps }
 }

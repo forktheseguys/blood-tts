@@ -91,7 +91,7 @@ pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence], clauses: u
     let groups = voice.text.Utterances.new(clauses)
     let parts: Vec<str> = []
     for sentence in sentences {
-        let phones = m.lexicon.phonemes(sentence.words, { word =>
+        let phones = m.lexicon.read_sentence(sentence, { word =>
             m.letters.guess(word)
         })
         for piece in move groups.add(phones, sentence.paragraph_end, sentence.words) { parts.push(move piece) }

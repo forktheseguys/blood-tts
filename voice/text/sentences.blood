@@ -4,6 +4,8 @@ namespace voice.text
 pub struct Sentence {
     pub words: str
     pub paragraph_end: bool
+    // Byte offsets of normalized “and” tokens that were written as &.
+    priv amps: Vec<u64>
 }
 
 pub struct Sentences {
@@ -72,8 +74,8 @@ priv fn resolve(mut stream: Sentences, mut batch: Vec<Sentence>) {
     }
     stream.boundary = 0
     if !ends_sentence(stream.tokens[..cut], next) { return }
-    let words = render(stream.tokens[..cut])
-    if !words.is_empty() { batch.push(Sentence { words, paragraph_end: false }) }
+    let sentence = render(stream.tokens[..cut], false)
+    if !sentence.words.is_empty() { batch.push(move sentence) }
     let tail: Vec<Token> = []
     for i in cut..n {
         tail.push(Token { raw: tok(stream.tokens, i), gap: !adjacent(stream.tokens, i) })
@@ -85,9 +87,9 @@ priv fn end_paragraph(mut stream: Sentences, mut batch: Vec<Sentence>) {
     resolve(mut stream, mut batch)
     if stream.boundary != 0 { stream.tokens.truncate(stream.boundary) }
     stream.boundary = 0
-    let words = render(stream.tokens)
+    let sentence = render(stream.tokens, true)
     stream.tokens.clear()
-    if !words.is_empty() { batch.push(Sentence { words, paragraph_end: true }) }
+    if !sentence.words.is_empty() { batch.push(move sentence) }
 }
 
 /// Returns completed sentences; the next word may still be incomplete.

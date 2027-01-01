@@ -161,12 +161,44 @@ The attributes used to predict the target can be both numerical and categorical.
 Her PhD is in math.	2	pˌiˌAʧdˈi
 Two PhDs spoke.	2	pˌiˌAʧdˈiz
 An MD visited.	2	ˌɛmdˈi
-AT and T	1	ˌAtˈi
+AT and T	1	ˈæt
 AT and T	3	tˈi
-An AB and C label.	2	ˌAbˈi
+An AB and C label.	2	ˈɑb
 A cup and a spoon.	1	ɐ
 A B movie.	1	ɐ
 AT HOME	1	ˈæt
 AT THE PARK	1	ˈæt
 A Q and A session.	1	ɐ
 A B and B nearby.	1	ɐ
+She said NO and I said YES.	3	nˈO
+He told me NO and I left.	4	nˈO
+Say NO and A friend will help.	2	nˈO
+You and ME and I alone.	3	mˈi
+Turn it ON and I will check.	3	ˈɔn
+Give it to ME and I will fix it.	4	mˈi
+I and MY brother went home.	3	mˈI
+I said GO and I meant it.	3	ɡˈO
+The answer is NO and I am sure.	4	nˈO
+Plan B and NO money.	4	nˈO
+Vitamin C and NO sugar.	4	nˈO
+Stand UP and I will help.	2	ˈʌp
+She said SO and I agreed.	3	sˈO
+WE and I agree.	1	wˈi
+I said IF and I meant it.	3	ˈɪf
+It IS and I know.	2	ˈɪz
+she said no and i said yes.	3	nˈO
+he told me no and i left.	4	nˈO
+say no and a friend will help.	2	nˈO
+you and me and i alone.	3	mˌi
+turn it on and i will check.	3	ˌɔn
+give it to me and i will fix it.	4	mˌi
+i and my brother went home.	3	mI
+i said go and i meant it.	3	ɡˌO
+the answer is no and i am sure.	4	nˈO
+plan b and no money.	4	nˈO
+vitamin c and no sugar.	4	nˈO
+stand up and i will help.	2	ˌʌp
+she said so and i agreed.	3	sˌO
+we and i agree.	1	wi
+i said if and i meant it.	3	ɪf
+it is and i know.	2	ɪz

@@ -68,10 +68,10 @@ whitespace position, not whether the sound occurs somewhere in the sentence.
 
 6,232 of 6,272 whitespace words agree (99.36%). 1 worse.
 All 513 hand-judged targets in `tests/heteronyms.tsv` agree. A separate
-172 contrasts in `tests/pronunciations.tsv` also pass. Each row gives the
+204 contrasts in `tests/pronunciations.tsv` also pass. Each row gives the
 normalized sentence, one-based whitespace position and exact target sound,
 including punctuation. This lets two occurrences of “that” in one sentence
-have different stress. Those 172 judgements are not extra oracle matches
+have different stress. Those 204 judgements are not extra oracle matches
 and do not enter the agreement percentage. These are development
 results, **not** a blind estimate of accuracy: the label file includes
 project sentences. No audio was played.
@@ -84,9 +84,10 @@ project sentences. No audio was played.
   an uppercase stem before a lower-case plural or possessive ending (`APIs`,
   `WHO's`). This does not turn NASA into four letter names.
 - Read `PhD` as P H D, with a final /z/ for `PhDs`. In short names such as
-  `AT&T`, `Q&A`, `R&D` and `B&B`, the ampersand becomes “and”. A single
-  capital on one side cues letter names for a two-capital word on the
-  other. This keeps “AT HOME” a phrase and the first A in “A Q&A” an article.
+  `AT&T`, `Q&A`, `R&D` and `B&B`, the ampersand becomes “and”. Only a
+  written `&` next to a single capital cues spelling the two capitals on
+  the other side. `Lexicon.read_sentence` uses the original mark positions
+  saved by the normalizer. Literal “NO and I” and “AT HOME” stay prose.
 - In a fully capitalized sentence, capitalization alone no longer turns the
   words of “WHO LED US HERE?” into initials. Keep ordinary readings for
   WHO, LED, SAT, DOE, IT, US, AM and the article A. A single initialism or

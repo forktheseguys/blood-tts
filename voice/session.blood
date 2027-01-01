@@ -99,7 +99,7 @@ priv fn Stream.prepare(mut t: Stream, m: Speech, stop: Stop) -> bool needs { std
             return !t.parts.is_empty()
         }
         let sentence = t.sentences[t.next]
-        let phones = m.lexicon.phonemes(sentence.words, { word => m.letters.guess(word, stop) }, stop)
+        let phones = m.lexicon.read_sentence(sentence, { word => m.letters.guess(word, stop) }, stop)
         if stop.requested() { return false }
         t.parts = t.groups.add(phones, sentence.paragraph_end, sentence.words)
         t.next += 1
