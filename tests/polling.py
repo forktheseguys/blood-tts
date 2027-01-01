@@ -32,7 +32,7 @@ operations = {
     'generator': [('let src = right[job * n + j]', 1), ('let avg = (load4', 4096),
                   ('let v = load4(coarse', 4096),
                   ('for k in 0..11 {', 256)],
-    'transposed': [('let pos = job', 1), ('let src = x[row * c', 1)],
+    'transposed': [('let pos = job', 1), ('let src = row * c', 1)],
 }
 
 

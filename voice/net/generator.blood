@@ -14,22 +14,9 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
     let right = snake_tiles(rows, c)
     let scratch = snake_tiles(rows, c)
     snake_stack(w.source, y, style, threads, stop, mut right, mut scratch, image)?
-    // Shift the main view by one row on level 1, reflecting its second row
-    // into the discarded padding. Reuse this allocation for the result.
-    let main = upsample(w.up, x, threads, stop, image)
+    upsample_into(w.up, x, level, c, threads, stop, mut right, image)
     stop.check()?
-    let offset = w.up.outputs / 2 - level * c
-    if level == 1 { main.copy_within(offset, offset + 2 * c, c) }
-    let width = tile_rows(c) * c
     let n = work_rows(right.len(), threads)
-    std.tasks.par_for_chunks_mut(mut right, n) { job, mut batch =>
-        for j in 0..batch.len() {
-            let start = offset + (job * n + j) * width
-            let end = start + batch[j].data.len()
-            save_tile(mut batch[j], main.view_of()[start..end], true, stop)
-        }
-    }
-    stop.check()?
     // Both branches start with the same values and moments.
     let left = snake_tiles(rows, c)
     std.tasks.par_for_chunks_mut(mut left, n) { job, mut batch =>
@@ -43,7 +30,7 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
     }
     run_stack(w.left, rows, style, threads, stop, mut left, mut scratch, image, keep)?
     run_stack(w.right, rows, style, threads, stop, mut right, mut scratch, image, keep)?
-    main.truncate(keep * c)
+    let main = Vec.filled<f32>(keep * c, 0.0)
     mix_tiles(left, right, mut main, c, if level == 0 { 0.1 } else { 0.01 }, threads, stop)
     stop.check()?
     main

@@ -168,13 +168,18 @@ test "generator phases equal the transposed gather including both partial ends" 
             let bias = samples(c, 68)
             let gather = Filter.transposed(weights, bias, 2 * c, 2 * stride)
             let phases = upsample_filter(weights, bias, 2 * c, stride)
-            for rows in [1u64, 7, 18] {
+            for rows in [1u64, 7, 18, 123] {
                 let x = samples(rows * 2 * c, 69)
                 let want = gather.transpose(x, stride, stride / 2, 0, 1)
                 for threads in [1u64, 3, 8] {
-                    let y = upsample(phases, x, threads, voice.Stop.new())
-                    let pad = c * stride / 2
-                    assert identical(want, y.view_of()[pad..y.len() - pad])
+                    for level in [0u64, 1] {
+                        let tiles = snake_tiles(rows * stride + level, c)
+                        upsample_into(phases, x, level, c, threads, voice.Stop.new(), mut tiles, "")
+                        let y: Vec<f32> = []
+                        for tile in tiles { y.append_copy(tile.data) }
+                        if level == 1 { assert identical(y.view_of()[..c], want.view_of()[c..2 * c]) }
+                        assert identical(want, y.view_of()[level * c..])
+                    }
                 }
             }
         }

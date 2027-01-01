@@ -194,7 +194,7 @@ priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
             save_tile(mut batch[j], x[start..end], false, stop)
         }
     }
-    run_stack(layers, rows, style, threads, stop, mut a, mut b, image, 0)?
+    run_stack(layers, rows, style, threads, stop, mut a, mut b, image, rows)?
 }
 
 priv fn run_stack(layers: [SnakeStep], rows: u64, style: [f32], threads: u64,

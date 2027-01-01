@@ -37,17 +37,50 @@ priv fn upsample_filter(w: [f32], bias: [f32], inputs: u64, stride: u64) -> Filt
     f
 }
 
-// Keep the two half-strides of padding; the next pass reads the center.
-priv fn upsample(f: Filter, x: [f32], threads: u64, stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
-    let c = f.inputs / 2
-    let pairs = Vec.filled<f32>(2 * x.len() + f.inputs, 0.0)
-    for row in 0..x.len() / c {
-        if stop.requested() { return [] }
-        let src = x[row * c..(row + 1) * c]
-        let _ = std.slice.copy_from(mut pairs[row * 2 * c..], src)
-        let _ = std.slice.copy_from(mut pairs[(row * 2 + 3) * c..], src)
+// Project only the phases needed by this batch, including both partial
+// ends. Keep at most eight tiles of pairs and projections per worker.
+priv fn upsample_into(f: Filter, x: [f32], level: u64, c: u64, threads: u64, stop: voice.Stop,
+    mut tiles: [SnakeTile], image: [u8]) needs { std.tasks.Tasks } {
+    let n = work_rows(tiles.len(), threads)
+    let width = tile_rows(c) * c
+    std.tasks.par_for_chunks_mut(mut tiles, n) { job, mut batch =>
+        let i: u64 = 0
+        while i < batch.len() {
+            if stop.requested() { return }
+            let end = std.num.min(batch.len(), i + 8)
+            let offset = f.outputs / 2 - level * c
+            let start = offset + (job * n + i) * width
+            let limit = offset + (job * n + end - 1) * width + batch[end - 1].data.len()
+            let first = start / f.outputs
+            let last = (limit + f.outputs - 1) / f.outputs
+            let y = upsample_rows(f, x, first, last, stop, image)
+            if stop.requested() { return }
+            // Reflect the second row into the left padding on level 1.
+            if level == 1 && start == offset { y.copy_within(offset, offset + 2 * c, c) }
+            for j in i..end {
+                let a = start - first * f.outputs + (j - i) * width
+                let b = a + batch[j].data.len()
+                save_tile(mut batch[j], y.view_of()[a..b], true, stop)
+            }
+            i = end
+        }
     }
-    f.linear(pairs, threads, stop, image)
+}
+
+priv fn upsample_rows(f: Filter, x: [f32], first: u64, last: u64, stop: voice.Stop, image: [u8]) -> Vec<f32> {
+    let c = f.inputs / 2
+    let pairs = Vec.filled<f32>((last - first) * f.inputs, 0.0)
+    for row in first..last {
+        if stop.requested() { return [] }
+        let at = (row - first) * f.inputs
+        let src = row * c
+        if src < x.len() { let _ = std.slice.copy_from(mut pairs[at..], x[src..src + c]) }
+        if row > 0 { let _ = std.slice.copy_from(mut pairs[at + c..], x[src - c..src]) }
+    }
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    let y = Vec.filled<f32>((last - first) * f.outputs, 0.0)
+    evaluate_rows(f, pairs, win, 0, mut y, stop, image)
+    y
 }
 
 /// One kernel per channel [channels,1,kernel]. Right-hand output padding = extra.
