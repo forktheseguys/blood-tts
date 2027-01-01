@@ -21,6 +21,10 @@ test "degrees and short ampersand names reach the letter readings after normaliz
         assert spoken(lex, normalize("Q&A")) == "kjˈu ænd ˈA"
         assert spoken(lex, normalize("R&D")) == "ˈɑɹ ænd dˈi"
         assert spoken(lex, normalize("B&B")) == "bˈi ænd bˈi"
+        let bag = sentences("A bag of M&Ms. Ms. Hall arrived.")
+        assert bag.len() == 2
+        assert bag[0].words == "A bag of M and Ms." && bag[1].words == "Miss Hall arrived."
+        assert lex.read_sentence(bag[0], { _ => "?" }).ends_with("ˈɛm ænd ˈɛmz.")
     }
 }
 
