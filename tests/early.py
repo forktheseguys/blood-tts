@@ -206,8 +206,8 @@ for voice in VOICES:
         streams.append(verify(render(args), label, wave_part)[0])
         waves.append(wave_part)
     args = ['--voice', voice, TEXTS['long']]
-    assert file_pcm((voice, args)) == bytes(7200).join(waves)
-    assert sp.check_output([work / 'blood-tts', *args]) == bytes(7200).join(streams)
+    assert file_pcm((voice, args)) == b''.join(waves)
+    assert sp.check_output([work / 'blood-tts', *args]) == b''.join(streams)
 print('PASS O2 both default openings, exact joins and matching clause breaks for five voices')
 
 

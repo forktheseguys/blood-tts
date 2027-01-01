@@ -322,9 +322,9 @@
     "voice": "iris",
     "text": "When the last train pulled away from the little station by the river, we packed our maps and followed a narrow trail over the old stone bridge, through the quiet woods and past the fields where a flock of wild geese had stopped to rest on their long journey south for the winter, just as the sun was setting.",
     "expected": {
-      "sha256": "81aaa954e4b3011e8c1e6a9fe7f74958fd9ee217357062c775eb065472ea13ca",
-      "seconds": 15.765,
-      "rms": 0.08168565925116357,
+      "sha256": "854e5b6bbe49c78b1f68c79edc226dc8ca6fcec0abd821ed2c9ff55a4bfbb6af",
+      "seconds": 15.615,
+      "rms": 0.08207706378874614,
       "clipped": 0.0,
       "transcript": "When the last train pulled away from the little station by the river, we packed our maps and followed a narrow trail over the old stone bridge, through the quiet woods, and passed the fields where a flock of wild geese had stopped to rest on their long journey south for the winter, just as the sun was setting."
     }

@@ -180,12 +180,21 @@ def clauses():
         cmd = args + output
         for text in (texts['short'], texts['medium'], long.replace(',', '')):
             assert run(*cmd, text) == run(*cmd, '--clauses', '1', text)
-        three = run(*cmd, triple)
-        assert three == run(*cmd, '--clauses', '1', triple.replace('; ', ';\n\n'))
-        assert three != run(*cmd, '--clauses', '1', triple)
+
+        def render(text, *flags):
+            raw = run(*cmd, *flags, text)
+            return raw[44:] if output else raw
+
+        for text, paragraphs in ((long, separated), (triple, triple.replace('; ', ';\n\n'))):
+            parts = [render(part, '--clauses', '1') for part in paragraphs.split('\n\n')]
+            # Keep each natural release and attack. Only actual sentence
+            # boundaries get another 150 ms of silence.
+            assert render(text) == b''.join(parts) != render(text, '--clauses', '1')
+            assert render(paragraphs, '--clauses', '1') == bytes(7200).join(parts)
+        forced = texts['medium'].replace(', ', ',\n\n')
+        assert render(texts['medium'], '--clauses', '2') == b''.join(
+            render(part, '--clauses', '1') for part in forced.split('\n\n'))
         default = run(*cmd, long)
-        assert default != run(*cmd, '--clauses', '1', long)
-        assert default == run(*cmd, '--clauses', '1', separated)
         for n in ('1', '4', '8'):
             assert run(*cmd, '--threads', n, data=long.encode()) == default
     print('Automatic clauses: marked long sentence only, identical splits for file, stream and thread counts')

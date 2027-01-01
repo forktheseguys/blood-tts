@@ -69,7 +69,7 @@ while true {
 - Splitting uses a completed lookahead word; a trailing dot alone doesn't
   rule out `Dr. Smith`. A blank line closes a paragraph. Fewer than 25
   phoneme symbols can join the next sentence within a paragraph. There
-  are 3,600 silent samples between utterances. No automatic flush on a timer.
+  are 3,600 silent samples (150 ms) between separate sentence groups. No automatic flush on a timer.
 - `session.cancel()` can run on another thread, even during `pull`. It
   sets an atomic flag without waiting for the owner. Stop is idempotent.
   Idle buffers are discarded; active work observes the flag, joins its
@@ -97,6 +97,9 @@ Above 340, try two marks near the thirds if the first cut is early enough.
 Avoid names, numbers, single-word lists, quotes and parentheses. When no
 suitable mark is available, make no extra cut. These are text decisions,
 not timers. Each part is planned separately, so pauses and melody can change.
+At a split within a sentence, keep the model’s natural pause at the mark
+without adding the 150 ms used between sentences. Files use the same
+session with the fourth `session.start` argument (`preview`) set to `false`.
 
 Use `--clauses 1` for the unsplit reading, or 2 or 3 to force up to that
 many parts at successive marks, even in shorter sentences (minimum 25

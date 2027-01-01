@@ -15,6 +15,7 @@ pub fn Stop.check(stop: Stop) fails { ModelError } {
 priv struct Stream {
     priv key: str
     priv speed: f32
+    priv preview: bool
     priv splitter: voice.text.Sentences
     priv groups: voice.text.Utterances
     priv sentences: Vec<voice.text.Sentence>
@@ -29,9 +30,9 @@ priv struct Stream {
     priv at: u64
 }
 
-priv fn Stream.new(key: str, speed: f32, clauses: u64 = 0) -> Stream {
+priv fn Stream.new(key: str, speed: f32, clauses: u64 = 0, preview: bool = true) -> Stream {
     Stream {
-        key: key.clone(), speed, splitter: voice.text.Sentences.new(), groups: voice.text.Utterances.new(clauses)
+        key: key.clone(), speed, preview, splitter: voice.text.Sentences.new(), groups: voice.text.Utterances.new(clauses)
         sentences: [], next: 0, parts: [], part: 0, finished: key.is_empty(), spoke: false
         gap: 0, pending: .None, wave: [], at: 0
     }
@@ -50,12 +51,12 @@ pub fn Session.new(threads: u64) -> Session {
 
 pub fn Session.close(move s: Session) { let _ = std.sync.Mutex.into_inner(move s.state) }
 
-pub fn Session.start(s: Session, key: str, speed: f32, clauses: u64 = 0) fails { ModelError } {
+pub fn Session.start(s: Session, key: str, speed: f32, clauses: u64 = 0, preview: bool = true) fails { ModelError } {
     if clauses > 3 || key.is_empty() || s.threads == 0 || !speed.is_finite() || speed < 0.5 || speed > 2.0 {
         fail .Invalid("session settings")
     }
     s.state.with { mut t =>
-        t = Stream.new(key, speed, clauses)
+        t = Stream.new(key, speed, clauses, preview)
         s.stop.flag.store(false, .Release)
     }
 }
@@ -123,9 +124,11 @@ priv fn next_pcm(mut t: Stream, m: Speech, threads: u64, stop: Stop) -> std.byte
             begin_wave(mut t, m, plan, threads, stop) catch {
                 BadNoise { .. } => fail .Invalid("seeded noise"), _ => ?
             }
+            // The decoder already pauses at a clause mark. Only insert
+            // silence when we start another sentence, not its next part.
+            if t.spoke && t.part == 0 { t.gap = 3600 }
             t.part += 1
             t.at = 0
-            if t.spoke { t.gap = 3600 }
             t.spoke = true
         }
     }

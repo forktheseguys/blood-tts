@@ -37,7 +37,7 @@ priv fn begin_wave(mut t: Stream, m: Speech, plan: Plan, threads: u64, stop: Sto
     needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
     let total: u64 = 0
     for d in plan.durations { total += 2 * d }
-    let first = prefix_frames(total, t.speed)
+    let first = if t.preview { prefix_frames(total, t.speed) } else { 0u64 }
     if first == 0 {
         t.wave = m.render(plan, t.key, t.speed, threads, stop)?
         return

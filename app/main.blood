@@ -17,7 +17,7 @@ priv fn print_info(s: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError
 
 priv fn run(args: Vec<str>) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
-    fails { std.sys.IoError, voice.ModelError, voice.BadNoise } {
+    fails { std.sys.IoError, voice.ModelError } {
     if args.len() == 1 && args[0] == "--version" { return print_info("blood-tts 0.1.0\n")? }
     if args.len() == 1 && args[0] == "--help" {
         return print_info(r#"blood-tts [options] [--] [text]
@@ -126,9 +126,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     defer { let _ = try image.close() }
     let model = voice.Speech.open(folder, threads, image.view_of(), own_level)?
     if raw { return stream_speech(model, input, speaker.key, speed, threads, clauses)? }
-    let parts = model.utterances(voice.text.sentences(input ?? ""), clauses)
-    if parts.is_empty() { return error(2, "Provide some text to speak.") }
-    write_wave(model, parts, speaker.key, speed, threads, output)?
+    write_wave(model, input ?? "", speaker.key, speed, threads, clauses, output)?
 }
 
 // Keep at most three bytes across reads. Validate the entire remaining
@@ -176,18 +174,25 @@ priv fn stream_speech(model: voice.Speech, input: Option<str>, key: str, speed: 
     0
 }
 
-priv fn write_wave(model: voice.Speech, parts: [str], key: str, speed: f32, threads: u64, output: str) -> u8
+priv fn write_wave(model: voice.Speech, text: str, key: str, speed: f32, threads: u64, clauses: u64, output: str) -> u8
     needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
-    fails { std.sys.IoError, voice.ModelError, voice.BadNoise } {
+    fails { std.sys.IoError, voice.ModelError } {
     let bytes = std.bytes.Bytes.new()
     wave_header(mut bytes)
-    for index in 0..parts.len() {
-        let plan = model.plan(parts[index], key, speed, threads)?
-        let wave = model.render(plan, key, speed, threads)?
-        if index != 0 { bytes.resize(bytes.len() + 3600 * 2, 0) }
-        voice.append_pcm(mut bytes, wave)
+    // Use the stream's exact sentence and clause boundaries, but render
+    // each waveform in full instead of previewing the opening.
+    let session = voice.Session.new(threads)
+    defer session.close()
+    session.start(key, speed, clauses, false)?
+    session.feed(text)
+    session.finish()
+    while true {
+        let chunk = session.pull(model)?
+        if chunk.is_empty() { break }
+        bytes.push_bytes(chunk.view_of())
         if bytes.len() - 8 > 4294967295 { return error(1, "The text is too long for a WAV file.") }
     }
+    if bytes.len() == 44 { return error(2, "Provide some text to speak.") }
     bytes.put_u32_le(4, (bytes.len() - 8).to_u32())
     bytes.put_u32_le(40, (bytes.len() - 44).to_u32())
     // Open the destination itself: renaming over it would replace links and devices.
@@ -223,11 +228,11 @@ pub fn main() -> u8 {
             voice.ModelError.UnknownVoice(_) => error(1, "The selected voice is missing from the model.")
             voice.ModelError.Read(_) => error(1, "Cannot read the model; run sh tools/get-model.sh or select its folder with --model.")
             voice.ModelError.Invalid(reason) => {
+                if reason == "seeded noise" { return error(1, "Cannot generate the speech waveform.") }
                 if reason == "speech.pack" { return error(1, "Invalid model cache; run --prepare again or remove speech.pack.") }
                 error(1, "The model data is invalid; install the model in a fresh folder.")
             }
             voice.ModelError.MissingTensor(_) => error(1, "The model is missing required weights.")
-            voice.BadNoise { .. } => error(1, "Cannot generate the speech waveform.")
         }
     }
 }
