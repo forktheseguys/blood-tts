@@ -29,9 +29,9 @@ priv struct Stream {
     priv at: u64
 }
 
-priv fn Stream.new(key: str, speed: f32) -> Stream {
+priv fn Stream.new(key: str, speed: f32, clauses: u64 = 1) -> Stream {
     Stream {
-        key: key.clone(), speed, splitter: voice.text.Sentences.new(), groups: voice.text.Utterances.new()
+        key: key.clone(), speed, splitter: voice.text.Sentences.new(), groups: voice.text.Utterances.new(clauses)
         sentences: [], next: 0, parts: [], part: 0, finished: key.is_empty(), spoke: false
         gap: 0, pending: .None, wave: [], at: 0
     }
@@ -50,12 +50,12 @@ pub fn Session.new(threads: u64) -> Session {
 
 pub fn Session.close(move s: Session) { let _ = std.sync.Mutex.into_inner(move s.state) }
 
-pub fn Session.start(s: Session, key: str, speed: f32) fails { ModelError } {
-    if key.is_empty() || s.threads == 0 || !speed.is_finite() || speed < 0.5 || speed > 2.0 {
+pub fn Session.start(s: Session, key: str, speed: f32, clauses: u64 = 1) fails { ModelError } {
+    if clauses < 1 || clauses > 3 || key.is_empty() || s.threads == 0 || !speed.is_finite() || speed < 0.5 || speed > 2.0 {
         fail .Invalid("session settings")
     }
     s.state.with { mut t =>
-        t = Stream.new(key, speed)
+        t = Stream.new(key, speed, clauses)
         s.stop.flag.store(false, .Release)
     }
 }

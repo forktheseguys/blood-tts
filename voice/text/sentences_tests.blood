@@ -141,3 +141,16 @@ test "normalize: a decorative rule after a sentence cannot join paragraphs" {
     assert records[0].paragraph_end
     assert partition(source, 0, true) == ["S Hello. true", "U Hello.", "S Goodbye. true", "U Goodbye."]
 }
+
+test "extra clause cuts are optional, bounded and do not leave short pieces" {
+    let words = "ɑbcdefghijklmnopqrstuvwxy"
+    let say = "$words, $words; $words: $words."
+    let normal = Utterances.new()
+    let two = Utterances.new(2)
+    let three = Utterances.new(3)
+    assert normal.add(say, true) == [say.clone()]
+    assert two.add(say, true) == ["$words,", "$words; $words: $words."]
+    assert three.add(say, true) == ["$words,", "$words;", "$words: $words."]
+    assert three.add("hi, $words, ok.", true) == ["hi, $words, ok."]
+    assert three.add("$words $words.", true) == ["$words $words."]
+}

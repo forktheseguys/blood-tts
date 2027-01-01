@@ -143,9 +143,32 @@ pub fn sentences(text: str) -> Vec<Sentence> {
 }
 
 /// Apply the length policy *after* G2P so we count phonemes, not English spelling.
-pub struct Utterances { priv pending: str }
+pub struct Utterances { priv pending: str, priv clauses: u64 }
 
-pub fn Utterances.new() -> Utterances { Utterances { pending: "" } }
+pub fn Utterances.new(clauses: u64 = 1) -> Utterances {
+    Utterances { pending: "", clauses: std.num.clamp(clauses, 1u64, 3) }
+}
+
+// Optional low-latency mode. Only subdivide completed utterances so feed
+// boundaries never change a cut. Keep the punctuation with the first part.
+priv fn split_clauses(part: str, limit: u64, mut out: Vec<str>) {
+    let left = limit
+    let pos: u64 = 0
+    let start: u64 = 0
+    for c: u32 in part.chars() {
+        pos += std.text.from_scalar(c).len()
+        if c is ',' | ';' | ':' | '—' {
+            let prefix = part[start..pos].trim()
+            if std.text.char_count(prefix) < 25 { continue }
+            if std.text.char_count(part[pos..].trim()) < 25 { break }
+            out.push(move prefix)
+            start = pos
+            left -= 1
+            if left == 1 { break }
+        }
+    }
+    out.push(part[start..].trim())
+}
 
 // Return the cut in bytes and the number of symbols inspected. Only inspect
 // one window, even if a single word spans thousands of windows.
@@ -179,6 +202,7 @@ pub fn Utterances.add(mut u: Utterances, phonemes: str, paragraph_end: bool) -> 
         let (size, n) = cut(joined[start..])
         let part = joined[start..start + size].trim()
         if n < 25 && !paragraph_end { u.pending = move part }
+        else if u.clauses > 1 && n >= 50 && !part.is_empty() { split_clauses(part, u.clauses, mut result) }
         else if !part.is_empty() { result.push(move part) }
         start += size
         while start < joined.len() && joined.byte(start) == ' ' { start += 1 }

@@ -26,6 +26,7 @@ Read English text aloud to a file or pipe. Omit text to read UTF-8 from standard
 -o FILE         Write a mono 24 kHz, 16-bit WAV file.
                 Use - or omit -o to stream raw signed 16-bit little-endian PCM to stdout.
 --model FOLDER  Use this folder instead of $BLOOD_TTS_MODEL or models/kitten.
+--clauses N     Split at clause marks into at most 2 or 3 parts. Changes pauses and melody.
 --prepare       Write speech.pack in the selected model folder and exit.
 --voice NAME    Name or description, ignoring case (default Eleanor).
 --voices        List the ten English voices and their descriptions.
@@ -46,6 +47,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     let output = ""
     let selection = ""
     let speed: f32 = 1.0
+    let clauses: u64 = 1
     let threads: u64 = 8
     let input: Option<str> = .None
     let i: u64 = 0
@@ -63,7 +65,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
             if !x.is_finite() || x < 0.5 || x > 2.0 { return error(2, hint) }
             speed = x.to_f32()
             i += 1
-        } else if options && arg is "-o" | "--model" | "--voice" | "--threads" {
+        } else if options && arg is "-o" | "--model" | "--voice" | "--threads" | "--clauses" {
             if i == args.len() || args[i].is_empty() { return usage() }
             let value = args[i]
             if value.starts_with("--") || value == "-o" { return usage() }
@@ -71,6 +73,10 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
             if arg == "--model" { folder = value.clone() }
             else if arg == "--voice" { selection = value.clone() }
             else if arg == "-o" { output = value.clone() }
+            else if arg == "--clauses" {
+                clauses = std.num.parse_u64(value) ?? 0
+                if clauses != 2 && clauses != 3 { return error(2, "Use --clauses 2 or --clauses 3.") }
+            }
             else {
                 let n = std.num.parse_u64(value) ?? 0
                 if n == 0 { return error(2, "Use a positive number of threads.") }
@@ -115,8 +121,8 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     let image = voice.speech_image(folder)?
     defer { let _ = try image.close() }
     let model = voice.Speech.open(folder, threads, image.view_of())?
-    if raw { return stream_speech(model, input, speaker.key, speed, threads)? }
-    let parts = model.utterances(voice.text.sentences(input ?? ""))
+    if raw { return stream_speech(model, input, speaker.key, speed, threads, clauses)? }
+    let parts = model.utterances(voice.text.sentences(input ?? ""), clauses)
     if parts.is_empty() { return error(2, "Provide some text to speak.") }
     write_wave(model, parts, speaker.key, speed, threads, output)?
 }
@@ -131,11 +137,11 @@ priv fn complete_prefix(b: [u8]) -> u64 {
     b.len()
 }
 
-priv fn stream_speech(model: voice.Speech, input: Option<str>, key: str, speed: f32, threads: u64) -> u8
+priv fn stream_speech(model: voice.Speech, input: Option<str>, key: str, speed: f32, threads: u64, clauses: u64) -> u8
     needs { std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, voice.ModelError } {
     let session = voice.Session.new(threads)
     defer session.close()
-    session.start(key, speed)?
+    session.start(key, speed, clauses)?
     let pending = std.bytes.Bytes.new()
     let spoke = false
     let done = false

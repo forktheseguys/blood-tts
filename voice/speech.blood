@@ -75,8 +75,8 @@ priv fn pack_sides(weights: Tensors, threads: u64) -> (voice.net.TextSide, voice
     }
 }
 
-pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence]) -> Vec<str> needs { std.tasks.Tasks } {
-    let groups = voice.text.Utterances.new()
+pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence], clauses: u64 = 1) -> Vec<str> needs { std.tasks.Tasks } {
+    let groups = voice.text.Utterances.new(clauses)
     let parts: Vec<str> = []
     for sentence in sentences {
         let phones = m.lexicon.phonemes(sentence.words, { word =>
