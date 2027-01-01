@@ -49,6 +49,16 @@ test ! -e "$dest/speech.pack"
 printf 'word\twɜrd\n' >"$tmp/repo/data/english.lex"
 BLOOD_TTS_BASE_URL="file://$tmp/absent" sh "$script" "$dest"
 cmp "$dest/english.lex" "$tmp/repo/data/english.lex"
+# Older programs can print help but reject --prepare with a usage error.
+mkdir "$tmp/repo/out"
+cat >"$tmp/repo/out/blood-tts" <<'OLD'
+#!/bin/sh
+if [ "$1" = --help ]; then echo 'Usage: blood-tts [text]'; exit 0; fi
+exit 2
+OLD
+chmod +x "$tmp/repo/out/blood-tts"
+BLOOD_TTS_BASE_URL="file://$tmp/absent" sh "$script" "$dest"
+test ! -e "$dest/speech.pack"
 BLOOD_TTS_BASE_URL="file://$tmp/absent" sh tools/get-model.sh "$dest"
 cmp "$dest/english.lex" data/english.lex
 

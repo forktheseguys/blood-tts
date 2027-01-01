@@ -20,7 +20,11 @@ case ${1:-} in
         "$BLOOD" build app.main -o out/blood-tts
         folder=${BLOOD_TTS_MODEL:-models/kitten}
         if [ -f "$folder/kitten_tts_2_nano_en.safetensors" ]; then
-            out/blood-tts --model "$folder" --prepare
+            if [ -w "$folder" ]; then
+                out/blood-tts --model "$folder" --prepare
+            else
+                echo 'Model folder is read-only; skipping optional speech.pack.' >&2
+            fi
         fi ;;
     examples)
         # Compile each client as an app with just the public library dependency.

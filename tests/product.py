@@ -167,6 +167,13 @@ def install_order(pcm):
     assert not MODEL.exists()
     saved.rename(MODEL)
     cache.unlink()  # Exercise the original unpacked path too.
+    MODEL.chmod(0o555)
+    try:
+        build = sp.run(['sh', 'build.sh'], check=True, capture_output=True, text=True)
+        assert len(build.stderr.splitlines()) == 1 and 'read-only' in build.stderr
+        assert not cache.exists() and run(HELLO) == pcm
+    finally:
+        MODEL.chmod(0o755)
     print('Automatic preparation: both install orders and a custom folder')
 
 

@@ -52,6 +52,7 @@ cp "$lex" "$part"
 mv "$part" "$folder/english.lex"
 part=
 
-if [ -x "$root/out/blood-tts" ]; then
-    "$root/out/blood-tts" --model "$folder" --prepare
+program=$root/out/blood-tts
+if [ -x "$program" ] && "$program" --help 2>/dev/null | grep -q '^--prepare[[:space:]]'; then
+    "$program" --model "$folder" --prepare
 fi
