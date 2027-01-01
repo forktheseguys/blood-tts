@@ -56,6 +56,7 @@ priv fn residual_rows(x: [f32], mut dst: [f32], norm: TextNorm, stop: voice.Stop
 
 // Keep only one score row per worker. The decoder passes just the current
 // query and its prefix of keys; ALBERT and the encoders pass all rows.
+@overflow(wrap)
 priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64,
     stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
     needs { std.tasks.Tasks } {
@@ -80,13 +81,16 @@ priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64
                 let s1 = splat(0.0)
                 let s2 = splat(0.0)
                 let s3 = splat(0.0)
+                let k0 = k[base + 0 * width..base + 0 * width + head]
+                let k1 = k[base + 1 * width..base + 1 * width + head]
+                let k2 = k[base + 2 * width..base + 2 * width + head]
+                let k3 = k[base + 3 * width..base + 3 * width + head]
                 for g in 0..head / 4 {
-                    let at = base + g * 4
                     let x = load4(row, g * 4)
-                    s0 = madd(x, load4(k, at), s0)
-                    s1 = madd(x, load4(k, at + width), s1)
-                    s2 = madd(x, load4(k, at + 2 * width), s2)
-                    s3 = madd(x, load4(k, at + 3 * width), s3)
+                    s0 = madd(x, load4(k0, g * 4), s0)
+                    s1 = madd(x, load4(k1, g * 4), s1)
+                    s2 = madd(x, load4(k2, g * 4), s2)
+                    s3 = madd(x, load4(k3, g * 4), s3)
                 }
                 scores[i] = std.simd.f32x4.reduce_add(s0) * scale
                 scores[i + 1] = std.simd.f32x4.reduce_add(s1) * scale
@@ -105,25 +109,17 @@ priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64
             probability(mut scores)
             // Consecutive groups of values stay in registers over all keys.
             let c: u64 = 0
-            while c + 16 <= head {
-                let s0 = splat(0.0)
-                let s1 = splat(0.0)
-                let s2 = splat(0.0)
-                let s3 = splat(0.0)
+            while c + 64 <= head {
+                let z = splat(0.0)
+                let sums: [simd<f32, 4>; 16] = [z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z]
                 for j in 0..keys {
                     let p = splat(scores[j])
                     let at = j * width + b + c
-                    let tile = v[at..at + 16]
-                    s0 = madd(p, load4(tile, 0), s0)
-                    s1 = madd(p, load4(tile, 4), s1)
-                    s2 = madd(p, load4(tile, 8), s2)
-                    s3 = madd(p, load4(tile, 12), s3)
+                    let tile = v[at..at + 64]
+                    for g in 0..16 { sums[g] = madd(p, load4(tile, g * 4), sums[g]) }
                 }
-                store4(s0, mut dst, start + c)
-                store4(s1, mut dst, start + c + 4)
-                store4(s2, mut dst, start + c + 8)
-                store4(s3, mut dst, start + c + 12)
-                c += 16
+                for g in 0..16 { store4(sums[g], mut dst, start + c + g * 4) }
+                c += 64
             }
             while c < head {
                 let sum = splat(0.0)
@@ -148,11 +144,11 @@ priv struct Attention {
 priv fn output_rows(a: Attention, x: [f32], y: [f32], threads: u64, stop: voice.Stop, image: [u8] = "")
     -> Vec<f32> needs { std.tasks.Tasks } {
     let c = a.out.outputs
-    let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
+    let n = projection_rows(x.len() / c, c, threads)
     let out = Vec.filled<f32>(x.len(), 0.0)
     let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
     parallel_rows(mut out, n * c) { job, mut dst =>
-        evaluate_rows(a.out, y, win, job * n, mut dst, stop, image)
+        project_rows(a.out, y, win, job * n, mut dst, stop, image)
         residual_rows(x[job * n * c..], mut dst, a.norm, stop)
     }
     out
@@ -175,16 +171,16 @@ priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice
     let rows = x.len() / c
     let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
     let y = Vec.filled<f32>(3 * x.len(), 0.0)
-    let n = (work_rows(3 * rows, threads) + 3) / 4 * 4
+    let n = projection_rows(3 * rows, c, threads)
     parallel_rows(mut y, n * c) { job, mut dst =>
         let at: u64 = 0
         while at < dst.len() {
             let row = job * n + at / c
             let start = row % rows
             let end = std.num.min(dst.len(), at + (rows - start) * c)
-            if row < rows { evaluate_rows(q, x, win, start, mut dst[at..end], stop, image) }
-            else if row < 2 * rows { evaluate_rows(k, x, win, start, mut dst[at..end], stop, image) }
-            else { evaluate_rows(v, x, win, start, mut dst[at..end], stop, image) }
+            if row < rows { project_rows(q, x, win, start, mut dst[at..end], stop, image) }
+            else if row < 2 * rows { project_rows(k, x, win, start, mut dst[at..end], stop, image) }
+            else { project_rows(v, x, win, start, mut dst[at..end], stop, image) }
             at = end
         }
     }
@@ -210,14 +206,14 @@ priv struct FeedForward {
 priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
     stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
     let c = f.up.inputs
-    let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
+    let n = projection_rows(x.len() / c, c, threads)
     let out = Vec.filled<f32>(x.len(), 0.0)
     let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
     // No other row reads these activations. Project them back down before
     // returning the job, without a shared intermediate or a second dispatch.
     parallel_rows(mut out, n * c) { job, mut dst =>
         let hidden = Vec.filled<f32>(dst.len() / c * f.up.outputs, 0.0)
-        evaluate_rows(f.up, x, win, job * n, mut hidden, stop, image)
+        project_rows(f.up, x, win, job * n, mut hidden, stop, image)
         let i: u64 = 0
         while i < hidden.len() {
             if i % 4096 == 0 && stop.requested() { return }
@@ -226,7 +222,7 @@ priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
             store4(y, mut hidden, i)
             i += 4
         }
-        evaluate_rows(f.down, hidden, win, 0, mut dst, stop, image)
+        project_rows(f.down, hidden, win, 0, mut dst, stop, image)
         residual_rows(x[job * n * c..], mut dst, f.norm, stop)
     }
     out

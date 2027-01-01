@@ -86,3 +86,18 @@ test "tiled attention matches scalar softmax with partial key and channel tiles"
         }
     }
 }
+
+test "wide projection interleaves six rows without changing partial groups" {
+    provide { std.tasks.PoolTasks } {
+        let stop = voice.Stop.new()
+        let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+        let f = Filter.new(samples(768 * 32, 121), samples(32, 122), 768, 1)
+        let x = samples(20 * 768, 123)
+        let want = f.linear(x, 1)
+        for n in 5..19 {
+            let y = Vec.filled<f32>(n * 32, 0.0)
+            project_rows(f, x, win, 2, mut y, stop, "")
+            assert identical(y, want.view_of()[64..64 + y.len()])
+        }
+    }
+}

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn projection_rows(rows: u64, width: u64, threads: u64) -> u64 needs { std.tasks.Tasks } {
+    let tile = if width >= 768 { 6u64 } else { 4u64 }
+    (work_rows(rows, threads) + tile - 1) / tile * tile
+}
+
+priv fn project_rows(f: Filter, x: [f32], win: Window, first: u64, mut dst: [f32], stop: voice.Stop, image: [u8]) {
+    if f.inputs < 768 || f.inputs % 4 != 0 || f.outputs % 16 != 0 || dst.len() < 6 * f.outputs {
+        evaluate_rows(f, x, win, first, mut dst, stop, image)
+        return
+    }
+    let input = Vec.filled<f32>(8 * f.inputs, 0.0)
+    let t: u64 = 0
+    while (t + 6) * f.outputs <= dst.len() {
+        if stop.requested() { return }
+        let at = (first + t) * f.inputs
+        for i in 0..f.inputs {
+            for k in 0..6 { input[i * 8 + k] = x[at + k * f.inputs + i] }
+        }
+        six(f, input, mut dst[t * f.outputs..], stop, image)
+        t += 6
+    }
+    evaluate_rows(f, x, win, first + t, mut dst[t * f.outputs..], stop, image)
+}
+
+// Six independent output rows share each weight. Two input vectors and
+// four weights leave room for all 24 accumulators on Apple silicon.
+@overflow(wrap)
+priv fn six(f: Filter, x: [f32], mut dst: [f32], stop: voice.Stop, image: [u8]) {
+    let w = weights(f, image)
+    let c = f.outputs
+    for group in 0..c / 16 {
+        if group % 32 == 0 && stop.requested() { return }
+        let o = group * 16
+        let block = w[o * f.inputs * 4..(o + 16) * f.inputs * 4]
+        let a0 = load4(f.bias, o + 0)
+        let b0 = load4(f.bias, o + 4)
+        let c0 = load4(f.bias, o + 8)
+        let d0 = load4(f.bias, o + 12)
+        let a1 = a0
+        let b1 = b0
+        let c1 = c0
+        let d1 = d0
+        let a2 = a0
+        let b2 = b0
+        let c2 = c0
+        let d2 = d0
+        let a3 = a0
+        let b3 = b0
+        let c3 = c0
+        let d3 = d0
+        let a4 = a0
+        let b4 = b0
+        let c4 = c0
+        let d4 = d0
+        let a5 = a0
+        let b5 = b0
+        let c5 = c0
+        let d5 = d0
+        for i in 0..f.inputs / 4 {
+            let pair = x[i * 32..i * 32 + 32]
+            let tile = block[i * 256..i * 256 + 256]
+            for lane in 0..4 {
+                let v0 = load4(pair, lane * 8)
+                let v1 = load4(pair, lane * 8 + 4)
+                let wa = weight4(tile, lane * 16 + 0)
+                let wb = weight4(tile, lane * 16 + 4)
+                let wc = weight4(tile, lane * 16 + 8)
+                let wd = weight4(tile, lane * 16 + 12)
+                let x0 = splat(std.simd.f32x4.lane(v0, 0))
+                a0 = madd(x0, wa, a0)
+                b0 = madd(x0, wb, b0)
+                c0 = madd(x0, wc, c0)
+                d0 = madd(x0, wd, d0)
+                let x1 = splat(std.simd.f32x4.lane(v0, 1))
+                a1 = madd(x1, wa, a1)
+                b1 = madd(x1, wb, b1)
+                c1 = madd(x1, wc, c1)
+                d1 = madd(x1, wd, d1)
+                let x2 = splat(std.simd.f32x4.lane(v0, 2))
+                a2 = madd(x2, wa, a2)
+                b2 = madd(x2, wb, b2)
+                c2 = madd(x2, wc, c2)
+                d2 = madd(x2, wd, d2)
+                let x3 = splat(std.simd.f32x4.lane(v0, 3))
+                a3 = madd(x3, wa, a3)
+                b3 = madd(x3, wb, b3)
+                c3 = madd(x3, wc, c3)
+                d3 = madd(x3, wd, d3)
+                let x4 = splat(std.simd.f32x4.lane(v1, 0))
+                a4 = madd(x4, wa, a4)
+                b4 = madd(x4, wb, b4)
+                c4 = madd(x4, wc, c4)
+                d4 = madd(x4, wd, d4)
+                let x5 = splat(std.simd.f32x4.lane(v1, 1))
+                a5 = madd(x5, wa, a5)
+                b5 = madd(x5, wb, b5)
+                c5 = madd(x5, wc, c5)
+                d5 = madd(x5, wd, d5)
+            }
+        }
+        put(mut dst, o + 0 * c, 16, a0, b0, c0, d0)
+        put(mut dst, o + 1 * c, 16, a1, b1, c1, d1)
+        put(mut dst, o + 2 * c, 16, a2, b2, c2, d2)
+        put(mut dst, o + 3 * c, 16, a3, b3, c3, d3)
+        put(mut dst, o + 4 * c, 16, a4, b4, c4, d4)
+        put(mut dst, o + 5 * c, 16, a5, b5, c5, d5)
+    }
+}

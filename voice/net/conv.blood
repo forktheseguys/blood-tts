@@ -89,11 +89,12 @@ priv fn one(f: Filter, x: [f32], t: u64, win: Window, mut dst: [f32], at: u64, i
                 p - win.pad
             }
             if src >= x.len() / f.inputs { continue }
-            let p = (o * f.kernel + k * 16) * f.inputs
-            let i: u64 = 0
-            while i + 4 <= f.inputs {
-                let tile = w[p * 4..p * 4 + 256]
-                let v = load4(x, src * f.inputs + i)
+            let offset = (o * f.kernel + k * 16) * f.inputs
+            let row = x[src * f.inputs..(src + 1) * f.inputs]
+            let ws = w[4 * offset..4 * offset + f.inputs * 64]
+            for i in 0..f.inputs / 4 {
+                let tile = ws[i * 256..i * 256 + 256]
+                let v = load4(row, i * 4)
                 for lane in 0..4 {
                     let z = splat(std.simd.f32x4.lane(v, lane))
                     a = madd(z, weight4(tile, lane * 16), a)
@@ -101,17 +102,14 @@ priv fn one(f: Filter, x: [f32], t: u64, win: Window, mut dst: [f32], at: u64, i
                     c = madd(z, weight4(tile, lane * 16 + 8), c)
                     d = madd(z, weight4(tile, lane * 16 + 12), d)
                 }
-                i += 4
-                p += 64
             }
-            while i < f.inputs {
-                let z = splat(x[src * f.inputs + i])
+            for i in f.inputs / 4 * 4..f.inputs {
+                let p = offset + i * 16
+                let z = splat(row[i])
                 a = madd(z, weight4(w, p), a)
                 b = madd(z, weight4(w, p + 4), b)
                 c = madd(z, weight4(w, p + 8), c)
                 d = madd(z, weight4(w, p + 12), d)
-                i += 1
-                p += 16
             }
         }
         put(mut dst, at + o, f.outputs - o, a, b, c, d)

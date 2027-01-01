@@ -2,20 +2,29 @@
 namespace voice.net
 
 // Round moderate inputs to nearest using the unit spacing at 1.5 * 2^23.
-@inline
+@inline(always)
 priv fn nearest4(v: simd<f32, 4>) -> simd<f32, 4> {
     (v + splat(12582912.0)) - splat(12582912.0)
 }
 
-@inline
-priv fn pow2(k: f32) -> f32 { std.f32.from_bits((127.0 + k).to_u32() << 23) }
+// The low nine bits of 1.5 * 2^23 are zero. Add the biased
+// exponent on that unit-spaced grid, then shift it into place.
+@inline(always)
+priv fn pow2(k: f32) -> f32 { std.f32.from_bits(k.to_bits() << 23) }
 
+@inline(always)
 pub fn exp4(x: simd<f32, 4>) -> simd<f32, 4> {
     if std.simd.f32x4.reduce_max(x) > 88.1 {
         let v = std.simd.f32x4.to_array(x)
         return std.simd.f32x4.from_array([v[0].exp(), v[1].exp(), v[2].exp(), v[3].exp()])
     }
-    let z = std.simd.f32x4.max(x, splat(-87.33))
+    exp_range(x)
+}
+
+// Softmax and tanh call this with nonpositive arguments.
+@inline(always)
+priv fn exp_range(x: simd<f32, 4>) -> simd<f32, 4> {
+    let z = std.simd.f32x4.select(x < splat(-87.33), splat(-87.33), x)
     let k = nearest4(z * splat(1.44269504))
     // Split ln(2) keeps the remainder accurate even for the outer bins.
     let hi = madd(k, splat(-0.6931471824645996), z)
@@ -27,21 +36,24 @@ pub fn exp4(x: simd<f32, 4>) -> simd<f32, 4> {
     p = madd(p, r, splat(0.5))
     p = madd(p, r, splat(1.0))
     p = madd(p, r, splat(1.0))
-    let n = std.simd.f32x4.to_array(k)
+    let n = std.simd.f32x4.to_array(k + splat(12583039.0))
     let scale = std.simd.f32x4.from_array([pow2(n[0]), pow2(n[1]), pow2(n[2]), pow2(n[3])])
     std.simd.f32x4.select(x < splat(-87.33), splat(0.0), scale * p)
 }
 
+@inline(always)
 pub fn sigmoid4(x: simd<f32, 4>) -> simd<f32, 4> {
     splat(1.0) / (splat(1.0) + exp4(splat(0.0) - x))
 }
 
+@inline(always)
 pub fn tanh4(x: simd<f32, 4>) -> simd<f32, 4> {
-    let a = exp4(splat(-2.0) * std.simd.f32x4.abs(x))
+    let a = exp_range(splat(-2.0) * std.simd.f32x4.abs(x))
     let y = (splat(1.0) - a) / (splat(1.0) + a)
     std.simd.f32x4.select(x < splat(0.0), splat(0.0) - y, y)
 }
 
+@inline(always)
 pub fn gelu_new4(x: simd<f32, 4>) -> simd<f32, 4> {
     let u = madd(x * x, x * splat(0.044715), x)
     x * sigmoid4(u * splat(1.5957691216))
@@ -120,7 +132,7 @@ priv fn probability(mut x: [f32]) {
     let sum: f64 = 0.0
     let i: u64 = 0
     while i + 4 <= x.len() {
-        let e = exp4(load4(x, i) - splat(top))
+        let e = exp_range(load4(x, i) - splat(top))
         store4(e, mut x, i)
         sum += std.simd.f32x4.reduce_add(e).to_f64()
         i += 4

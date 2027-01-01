@@ -9,6 +9,11 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
     let w = weights(f, image)
     let o: u64 = 0
     let p: u64 = 0
+    // Dilation one is a single contiguous dot product. Equal-length
+    // slices let the compiler share a bounds check across all four rows.
+    let flat = win.dilation == 1
+    let taps = if flat { 1u64 } else { f.kernel }
+    let width = if flat { f.inputs * f.kernel } else { f.inputs }
     while o < f.outputs {
         let a0 = load4(f.bias, o + 0)
         let b0 = load4(f.bias, o + 4)
@@ -26,14 +31,19 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
         let b3 = b0
         let c3 = c0
         let d3 = d0
-        for k in 0..f.kernel {
+        for k in 0..taps {
             let base = start + k * win.dilation * f.inputs
-            for i in 0..f.inputs / 4 {
-                let tile = w[p * 4..p * 4 + 256]
-                let v0 = load4(x, base + i * 4)
-                let v1 = load4(x, base + i * 4 + step)
-                let v2 = load4(x, base + i * 4 + 2 * step)
-                let v3 = load4(x, base + i * 4 + 3 * step)
+            let x0s = x[base..base + width]
+            let x1s = x[base + step..base + step + width]
+            let x2s = x[base + 2 * step..base + 2 * step + width]
+            let x3s = x[base + 3 * step..base + 3 * step + width]
+            let ws = w[p * 4..p * 4 + width * 64]
+            for i in 0..width / 4 {
+                let tile = ws[i * 256..i * 256 + 256]
+                let v0 = load4(x0s, i * 4)
+                let v1 = load4(x1s, i * 4)
+                let v2 = load4(x2s, i * 4)
+                let v3 = load4(x3s, i * 4)
                 for lane in 0..4 {
                     let wa = weight4(tile, lane * 16 + 0)
                     let wb = weight4(tile, lane * 16 + 4)
@@ -60,11 +70,11 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
                     c3 = madd(x3, wc, c3)
                     d3 = madd(x3, wd, d3)
                 }
-                p += 64
             }
+            p += width / 4 * 64
             // Some layers have two extra input channels. Reuse each tail
             // weight across all four rows too, without reading past a row.
-            for i in f.inputs / 4 * 4..f.inputs {
+            for i in width / 4 * 4..width {
                 let wa = weight4(w, p)
                 let wb = weight4(w, p + 4)
                 let wc = weight4(w, p + 8)
