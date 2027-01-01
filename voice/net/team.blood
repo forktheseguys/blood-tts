@@ -26,3 +26,10 @@ priv fn work_rows(rows: u64, threads: u64) -> u64 needs { std.tasks.Tasks } {
     let width = std.tasks.Tasks.width()
     chunk_rows(rows, if threads >= width { 4 * width } else { threads })
 }
+
+// Nested jobs may share the pool only if its own cap enforces the request.
+// A narrower request uses the sequential branches with bounded row jobs.
+priv fn share_pool(threads: u64) -> bool needs { std.tasks.Tasks } {
+    let width = std.tasks.Tasks.width()
+    width > 1 && threads >= width
+}

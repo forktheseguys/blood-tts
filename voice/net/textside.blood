@@ -32,13 +32,23 @@ pub fn TextSide.stages(model: TextSide, ids: [u64], style: [f32], speed: f32, th
     for value in style { if !value.is_finite() { fail .Invalid("non-finite style value") } }
     if !speed.is_finite() || speed < 0.5 || speed > 2.0 { fail .Invalid("speed outside 0.5 to 2") }
     stop.check()?
-    let albert = encode_albert(model.albert, ids, threads, stop, image)
+    let albert: Vec<f32> = []
+    let text: Vec<f32> = []
+    if share_pool(threads) {
+        scope {
+            let job = fork { encode_text(model.encoder, ids, threads, stop, image) }
+            albert = encode_albert(model.albert, ids, threads, stop, image)
+            text = std.tasks.Task.join_ok(move job)
+        }
+    } else {
+        text = encode_text(model.encoder, ids, threads, stop, image)
+        stop.check()?
+        albert = encode_albert(model.albert, ids, threads, stop, image)
+    }
     stop.check()?
     let prosody = encode_duration(model.duration, albert, style[128..], threads, stop, image)
     stop.check()?
     let durations = duration_counts(model.duration, prosody, speed, threads, stop, image)?
-    stop.check()?
-    let text = encode_text(model.encoder, ids, threads, stop, image)
     stop.check()?
     TextStages { albert, plan: voice.Plan { durations, prosody, text } }
 }

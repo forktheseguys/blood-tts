@@ -28,5 +28,13 @@ priv fn curves(w: SoundSide, plan: voice.Plan, frames: u64, p: [f32], threads: u
     let x = repeat_tokens(plan.prosody, 384, plan.durations, frames, stop)?
     let both = bidirectional(w.shared, x, threads, stop, image)
     stop.check()?
+    if share_pool(threads) {
+        scope {
+            let job = fork { try sound_curve(w.pitch, both, p, threads, stop, image) }
+            let level = try sound_curve(w.energy, both, p, threads, stop, image)
+            let pitch = std.tasks.Task.join_ok(move job)
+            return (pitch?, level?)
+        }
+    }
     (sound_curve(w.pitch, both, p, threads, stop, image)?, sound_curve(w.energy, both, p, threads, stop, image)?)
 }
