@@ -3,7 +3,9 @@ namespace voice.net
 
 // A tile, not a worker, owns its reduction. Pool width and scheduling can
 // change how many tiles a job handles, never the order of the additions.
-priv const TILE_ROWS: u64 = 128
+// Both generator widths use 12,288 floats per tile (three M1 pages).
+// Keep the narrow level from allocating a half-used page per tile.
+priv fn tile_rows(c: u64) -> u64 { if c == 48 { 256 } else { 128 } }
 
 priv struct SnakeTile {
     priv data: Vec<f32>
@@ -15,7 +17,7 @@ priv fn snake_tiles(rows: u64, c: u64) -> Vec<SnakeTile> {
     let tiles: Vec<SnakeTile> = []
     let t: u64 = 0
     while t < rows {
-        let count = std.num.min(rows - t, TILE_ROWS)
+        let count = std.num.min(rows - t, tile_rows(c))
         tiles.push(SnakeTile {
             data: Vec.filled<f32>(count * c, 0.0)
             sum: Vec.filled<f64>(c, 0.0)
@@ -36,12 +38,12 @@ priv fn save_tile(mut tile: SnakeTile, values: [f32], add: bool, stop: voice.Sto
     let c = tile.sum.len()
     let data = tile.data.view_of_mut()
     for group in 0..c / 4 {
-        if stop.requested() { return }
         let a = std.simd.f64x2.splat(0.0)
         let b = a
         let aa = a
         let bb = b
         for row in 0..values.len() / c {
+            if row % 128 == 0 && stop.requested() { return }
             let at = row * c + group * 4
             let x = load4(values, at)
             if add { x += load4(data, at) }
@@ -122,29 +124,30 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
     }
     let pad = (taps / 2) * dilation
     let win = Window { stride: 1, pad, dilation, reverse: false }
-    let tiles = if final_rows == 0 { dst.len() } else { (final_rows + TILE_ROWS - 1) / TILE_ROWS }
+    let height = tile_rows(c)
+    let tiles = if final_rows == 0 { dst.len() } else { (final_rows + height - 1) / height }
     let n = work_rows(tiles, threads)
     std.tasks.par_for_chunks_mut(mut dst[..tiles], n) { job, mut batch =>
-        let z = Vec.filled<f32>((TILE_ROWS + 2 * pad + win_margin(taps, dilation)) * c, 0.0)
+        let z = Vec.filled<f32>((height + 2 * pad + win_margin(taps, dilation)) * c, 0.0)
         let input = Vec.filled<f32>(6 * 8 * ((taps + 2) / 3) * c, 0.0)
         let output = Vec.filled<f32>(6 * 8 * c, 0.0)
-        let y = Vec.filled<f32>(TILE_ROWS * c, 0.0)
+        let y = Vec.filled<f32>(height * c, 0.0)
         for b in 0..batch.len() {
-            let start = (job * n + b) * TILE_ROWS
+            let start = (job * n + b) * height
             let count = batch[b].data.len()
             let lo = std.num.max(start, pad) - pad
-            let hi = std.num.min(start + TILE_ROWS + pad, rows)
+            let hi = std.num.min(start + height + pad, rows)
             // Left padding occurs only on the first tile of the first job.
             // Right padding may reuse a previous tile's rows; clear those.
             let shift = start - lo
             let used = (pad - shift + hi - lo) * c
-            if used < (TILE_ROWS + 2 * pad) * c {
-                for i in used..(TILE_ROWS + 2 * pad) * c { z[i] = 0.0 }
+            if used < (height + 2 * pad) * c {
+                for i in used..(height + 2 * pad) * c { z[i] = 0.0 }
             }
             for t in lo..hi {
                 if stop.requested() { return }
-                let tile = src[t / TILE_ROWS].data.view_of()
-                let offset = (t % TILE_ROWS) * c
+                let tile = src[t / height].data.view_of()
+                let offset = (t % height) * c
                 for g in 0..groups.len() {
                     let p = groups[g]
                     let x = load4(tile, offset + g * 4)
@@ -186,7 +189,7 @@ priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
     let n = work_rows(a.len(), threads)
     std.tasks.par_for_chunks_mut(mut a, n) { job, mut batch =>
         for j in 0..batch.len() {
-            let start = (job * n + j) * TILE_ROWS * c
+            let start = (job * n + j) * tile_rows(c) * c
             let end = start + batch[j].data.len()
             save_tile(mut batch[j], x[start..end], false, stop)
         }

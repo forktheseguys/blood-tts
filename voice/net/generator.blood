@@ -20,7 +20,7 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
     stop.check()?
     let offset = w.up.outputs / 2 - level * c
     if level == 1 { main.copy_within(offset, offset + 2 * c, c) }
-    let width = TILE_ROWS * c
+    let width = tile_rows(c) * c
     let n = work_rows(right.len(), threads)
     std.tasks.par_for_chunks_mut(mut right, n) { job, mut batch =>
         for j in 0..batch.len() {
@@ -53,7 +53,7 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
 // layer's leaky activation while writing the contiguous result.
 priv fn mix_tiles(a: [SnakeTile], b: [SnakeTile], mut y: Vec<f32>, c: u64, slope: f32,
     threads: u64, stop: voice.Stop) needs { std.tasks.Tasks } {
-    let width = TILE_ROWS * c
+    let width = tile_rows(c) * c
     let n = work_rows(a.len(), threads)
     parallel_rows(mut y, n * width) { job, mut dst =>
         for j in 0..(dst.len() + width - 1) / width {

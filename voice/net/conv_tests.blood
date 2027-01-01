@@ -151,8 +151,8 @@ test "generator branch average applies the following slope at every tile boundar
         for slope in [0.1f32, 0.01] {
             mix_tiles(a, b, mut y, c, slope, 3, voice.Stop.new())
             for i in 0..y.len() {
-                let j = i / (c * TILE_ROWS)
-                let k = i % (c * TILE_ROWS)
+                let j = i / (c * tile_rows(c))
+                let k = i % (c * tile_rows(c))
                 let v = (a[j].data[k] + b[j].data[k]) * 0.5
                 assert y[i] == if v < 0.0 { v * slope } else { v }
             }
