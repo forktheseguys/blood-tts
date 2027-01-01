@@ -128,9 +128,9 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
     let tiles = if final_rows == 0 { dst.len() } else { (final_rows + height - 1) / height }
     let n = work_rows(tiles, threads)
     std.tasks.par_for_chunks_mut(mut dst[..tiles], n) { job, mut batch =>
-        let z = Vec.filled<f32>((height + 2 * pad + win_margin(taps, dilation)) * c, 0.0)
-        let input = Vec.filled<f32>(6 * 8 * ((taps + 2) / 3) * c, 0.0)
-        let output = Vec.filled<f32>(6 * 8 * c, 0.0)
+        let z = Vec.filled<f32>((height + 2 * pad + win_margin(dilation)) * c, 0.0)
+        let input = Vec.filled<f32>(WIN_POINTS * WIN_BLOCKS * win_parts(taps) * c, 0.0)
+        let output = Vec.filled<f32>(WIN_POINTS * WIN_BLOCKS * c, 0.0)
         let y = Vec.filled<f32>(height * c, 0.0)
         for b in 0..batch.len() {
             let start = (job * n + b) * height

@@ -121,6 +121,6 @@ priv fn winograd_key(name: str) -> bool {
 
 pub fn tile_bytes(name: str, shape: [u64]) -> u64 {
     let taps = if shape.len() == 2 { 1u64 } else { shape[2] }
-    let matrices = if winograd_key(name) { 6 * ((taps + 2) / 3) } else { taps }
+    let matrices = if winograd_key(name) { WIN_POINTS * win_parts(taps) } else { taps }
     shape[0] * shape[1] * matrices * 4
 }

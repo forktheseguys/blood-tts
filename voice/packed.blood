@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace voice
 
-// Version 2 concatenates tiles in the pinned checkpoint header order.
+// Version 3 concatenates tiles in the pinned checkpoint header order.
 // Complete groups of 16 outputs become direct SIMD tiles; keep the small
 // parameters, embeddings and ragged matrices in the original loader.
-priv const PACK_HEADER: str = "blood-tts/speech.pack v2 f32le x16\nkitten_tts_2_nano_en.safetensors sha256 fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7\n"
+priv const PACK_HEADER: str = "blood-tts/speech.pack v3 f32le x16\nkitten_tts_2_nano_en.safetensors sha256 fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7\n"
 priv const PACK_START: u64 = 192
-priv const PACK_SIZE: u64 = 70374528
+priv const PACK_SIZE: u64 = 71038080
 
 priv fn tiled(name: str, dims: [u64]) -> bool {
     dims.len() >= 2 && dims[0] % 16 == 0 && dims[1] > 1 &&
@@ -53,10 +53,10 @@ priv fn check_image(image: [u8], threads: u64) needs { std.tasks.Tasks } fails {
     if image.len() != PACK_START + PACK_SIZE || !std.bytes.eq(image[..PACK_HEADER.len()], PACK_HEADER) {
         fail .Invalid("incompatible speech.pack")
     }
-    let checks = [0x5704106fu32, 0x78863245, 0x451f0831, 0x2df01c4a, 0xfc129237,
-        0x42095242, 0x2ab87818, 0x313a77c7, 0xe9821145, 0x383cbd84,
-        0xcc54e376, 0xd95ca0ba, 0xce02d2bc, 0x85c0169b, 0x42f3cbc1,
-        0x7bf9658a, 0x6d04ae90]
+    let checks = [0x597a35a2u32, 0x78863245, 0x451f0831, 0x2df01c4a, 0xfc129237,
+        0x42095242, 0x2ab87818, 0xa6ade069, 0x5483cd75, 0xd73921ac,
+        0x9e8c249d, 0xf9f25be5, 0x84777779, 0xd706605d, 0x24a99bc1,
+        0x3b3e9894, 0xaecb0689]
     check_blocks(image, checks, threads)?
 }
 

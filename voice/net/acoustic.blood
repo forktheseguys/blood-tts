@@ -92,9 +92,9 @@ priv fn snake_filter(t: voice.Tensors, key: str, c: u64, taps: u64, threads: u64
     let at = t.tile_offset("$key.weight_v", [c, c, taps])?
     let bias = sound_tensor(t, "$key.bias", [c])?
     if at != 0 {
-        let width = (taps + 2) / 3 * c
+        let width = win_parts(taps) * c
         let matrices: Vec<Filter> = []
-        for i in 0..6 { matrices.push(image_filter(at + i * c * width * 4, [], width, c, 1)) }
+        for i in 0..WIN_POINTS { matrices.push(image_filter(at + i * c * width * 4, [], width, c, 1)) }
         return .Winograd { taps, bias: bias.to_vec(), matrices }
     }
     let f = sound_conv(t, key, c, c, taps, threads)?

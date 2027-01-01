@@ -188,14 +188,14 @@ test "Winograd handles partial last blocks, grouped taps and dilations" {
             for k in [3u64, 7, 11] {
                 let f = Filter.new(samples(c * c * k, 13), samples(c, 17), c, k)
                 let matrices = transform_filter(f)
-                let input = Vec.filled<f32>(6 * 8 * matrices[0].inputs, 0.0)
-                let output = Vec.filled<f32>(6 * 8 * c, 0.0)
+                let input = Vec.filled<f32>(WIN_POINTS * WIN_BLOCKS * matrices[0].inputs, 0.0)
+                let output = Vec.filled<f32>(WIN_POINTS * WIN_BLOCKS * c, 0.0)
                 for d in [1u64, 3, 5] {
                     for n in [1u64, 21, 121, 128] {
                         let x = samples(n * c, n)
                         let pad = (k / 2) * d
                         let want = f.conv(x, 1, pad, d, 1, stop)
-                        let z = Vec.filled<f32>((n + 2 * pad + win_margin(k, d)) * c, 0.0)
+                        let z = Vec.filled<f32>((n + 2 * pad + win_margin(d)) * c, 0.0)
                         let _ = std.slice.copy_from(mut z[pad * c..], x.view_of())
                         let got = Vec.filled<f32>(n * c, 0.0)
                         win_conv(matrices, f.bias, z, d, mut got, mut input, mut output, stop, "")
