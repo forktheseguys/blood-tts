@@ -48,6 +48,8 @@ priv fn lex_parts(lex: Lexicon, text: str, amps: [u64]) -> Vec<LexPart> {
                 word = text[after_first..end].clone()
                 key = std.text.lower(word).replace("’", "'")
             }
+            // A quoted or hyphenated word may have swallowed an earlier &.
+            while index < amps.len() && amps[index] < first { index += 1 }
             let amp = index < amps.len() && amps[index] == first
             if amp { index += 1 }
             parts.push(LexPart { word, key, space: spaced, amp })
@@ -87,6 +89,12 @@ pub fn Lexicon.read_sentence(lex: Lexicon, sentence: Sentence, guess: str -> str
     pronounce(lex, sentence.words, guess, stop, sentence.amps)
 }
 
+// T, T's and T-owned all start with a single initial, unlike Tom's.
+priv fn initial_head(word: str) -> bool {
+    capital(word) && (word.len() == 1 || word.len() == 3 && word.ends_with("'s") ||
+        word.len() > 2 && word.byte(1) == '-')
+}
+
 priv fn pronounce(lex: Lexicon, text: str, guess: str -> str, stop: voice.Stop, amps: [u64]) -> str {
     let parts = lex_parts(lex, text, amps)
     let emphatic = emphatic_sentence(text, parts)
@@ -106,7 +114,7 @@ priv fn pronounce(lex: Lexicon, text: str, guess: str -> str, stop: voice.Stop, 
             sounds.push(add_s(spell_letters(part.word[..1])))
         }
         else if part.word.len() == 2 && capital_letters(part.word) &&
-            (right || i + 2 < n && parts[i + 1].amp && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word)) {
+            (right || i + 2 < n && parts[i + 1].amp && initial_head(parts[i + 2].word)) {
             sounds.push(spell_letters(part.word))
         }
         else if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {

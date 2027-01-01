@@ -112,8 +112,8 @@ priv fn abbreviation_at(t: [Token], i: u64, next: str) -> str {
     let word = tok(t, i)
     let key = std.text.ascii_lower_str(word)
     // The dot after M&Ms ends the sentence, not a title.
-    if word == "Ms" && i >= 2 && adjacent(t, i) && tok(t, i - 1) == "&" &&
-        adjacent(t, i - 1) && tok(t, i - 2) == "M" { return "" }
+    if key == "ms" && i >= 2 && adjacent(t, i) && tok(t, i - 1) == "&" &&
+        adjacent(t, i - 1) && std.text.eq_ignore_ascii_case(tok(t, i - 2), "m") { return "" }
     if key is "ch" | "sec" {
         if !numeric(next) { return "" }
         return if key == "ch" { "chapter" } else { "section" }

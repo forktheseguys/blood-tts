@@ -62,6 +62,18 @@ priv fn rate_unit(s: str, price: bool = false) -> str {
     }
 }
 
+// After a measurement or the first price denominator, require known units.
+priv fn rate_tail(t: [Token], start: u64, move words: str) -> (str, u64) {
+    let end = start
+    while tok(t, end) == "/" {
+        let per = rate_unit(tok(t, end + 1))
+        if per.is_empty() { break }
+        words.push(" per $per")
+        end += 2
+    }
+    (words, end)
+}
+
 priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
     let j = start
     // Only the paired marks following numbers prove a height, not quotes.
@@ -97,16 +109,7 @@ priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
         if temp == "C" { return .Some(("$unit Celsius", j + 2)) }
         if temp == "F" { return .Some(("$unit Fahrenheit", j + 2)) }
     }
-    if next == "/" {
-        let end = j + 1
-        while tok(t, end) == "/" {
-            let per = rate_unit(tok(t, end + 1))
-            if per.is_empty() { break }
-            unit.push(" per $per")
-            end += 2
-        }
-        return .Some((unit, end))
-    }
+    if next == "/" { return .Some(rate_tail(t, j + 1, move unit)) }
     if next == "." && adjacent(t, j + 1) && !final_dot(t, j + 1) && !capital(tok(t, j + 2)) {
         return .Some((unit, j + 2))
     }

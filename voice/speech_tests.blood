@@ -74,6 +74,48 @@ test "first sentence: real English frontend and PyTorch token durations" {
     }
 }
 
+// Each example is one ASCII sentence. Use real G2P for lowercase initials.
+priv fn check_feeds(m: Speech, input: str, words: str, ending: str) needs { std.tasks.Tasks } {
+    for cut in 0..=input.len() {
+        let chunks = voice.text.Sentences.new()
+        assert chunks.feed(input[..cut]).is_empty()
+        assert chunks.feed(input[cut..]).is_empty()
+        let batch = chunks.finish()
+        assert batch.len() == 1 && batch[0].words == words
+        let phones = m.utterances(batch)
+        assert phones.len() == 1 && phones[0].ends_with(ending)
+    }
+}
+
+test "first sentence: ampersand names and chained prices at every feed split" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 1)?
+        check_feeds(m, "Rock-&-roll fans met at AT&T.", "Rock-and-roll fans met at AT and T.", "ˌAtˈi ænd tˈi.")
+        check_feeds(m, "The '&' sign is in AT&T.", "The 'and' sign is in AT and T.", "ˌAtˈi ænd tˈi.")
+        check_feeds(m, "Rock-&-roll fans met at AT and T.", "Rock-and-roll fans met at AT and T.", "ˈæt ænd tˈi.")
+        check_feeds(m, "The '&' sign is in NO and I.", "The 'and' sign is in NO and I.", "nˈO ænd ˌI.")
+
+        check_feeds(m, "AT&T's network", "AT and T's network", "ˌAtˈi ænd tˈiz nˈɛtwˌɜɹk")
+        check_feeds(m, "AT&T-owned", "AT and T-owned", "ˌAtˈi ænd tˈiˌOnd")
+        check_feeds(m, "R&D's budget", "R and D's budget", "ˈɑɹ ænd dˈiz bˈʌʤət")
+        check_feeds(m, "Q&A-style", "Q and A-style", "kjˈu ænd ˈAstˌIl")
+        check_feeds(m, "AT and T's network", "AT and T's network", "ˈæt ænd tˈiz nˈɛtwˌɜɹk")
+        check_feeds(m, "AT and T-owned", "AT and T-owned", "ˈæt ænd tˈiˌOnd")
+        check_feeds(m, "AT&Tom's network", "AT and Tom's network", "ˈæt ænd tˈɑmz nˈɛtwˌɜɹk")
+        check_feeds(m, "AT&Team-owned", "AT and Team-owned", "ˈæt ænd tˌimˈOnd")
+
+        check_feeds(m, "m&ms.", "m and ms.", "ˈɛm ænd ˈɛmz.")
+        check_feeds(m, "ms. Hall arrived.", "Miss Hall arrived.", "mˈɪs hˈɔl əɹˈIvd.")
+        check_feeds(m, "5 ms.", "five milliseconds.", "fˈIv mˈɪləsˌɛkəndz.")
+
+        check_feeds(m, "$$5/kg/day", "five dollars per kilogram per day", "pɜɹ kˈɪləɡɹˌæm pɜɹ dˈA")
+        check_feeds(m, "$$5/kg/box", "five dollars per kilogram box", "pɜɹ kˈɪləɡɹˌæm bˈɑks")
+        check_feeds(m, "$$5/kg/2", "five dollars per kilogram slash two", "slˈæʃ tˈu")
+    }
+}
+
 // Derive the cut independently from the full decoder output, before fades.
 // Compare the removed blocks on the original 5 ms grid, not a shifted one.
 priv fn check_opening(text: str)
