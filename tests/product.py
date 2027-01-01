@@ -124,6 +124,23 @@ def wav(path):
         return pcm
 
 
+def readme_figures(text, pcm):
+    alt = dict(re.findall(r'<img src="assets/readme/(\w+)\.webp"[^>]*alt="([^"]+)"', text))
+    size = Path(PROGRAM).stat().st_size
+    assert f'{size / 1_000_000:.2f} MB' in alt['numbers'], size
+    sentence = 'The train arrives before noon.'
+    assert sentence in alt['voices']
+    for row in run('--voices').decode().splitlines():
+        name = row.split('\t')[0]
+        seconds = len(run('--voice', name, sentence)) / 48000
+        assert f'{name} {seconds:g} s' in alt['voices'], (name, seconds)
+    samples = len(pcm) // 2
+    chunks, tail = divmod(samples, 2400)
+    assert chunks == 9 and 'nine chunks of 100 ms' in alt['stream']
+    assert f'one of {tail / 24:g} ms, or {samples:,} samples' in alt['stream'], (tail, samples)
+    print('README figures: program size, ten voice durations and greeting chunks')
+
+
 def readme():
     # All commands are complete single lines. A new fence must not go untested.
     text = Path('README.md').read_text()
@@ -140,6 +157,7 @@ def readme():
         assert run(flag) in shown, flag
     pcm = wav('hello.wav')
     assert len(pcm) == 22920 * 2 and Path('hello.pcm').read_bytes() == pcm
+    readme_figures(text, pcm)
     assert wav('train.wav') == run('--voice', 'Iris', '--speed', '1.1', 'The next train leaves at 3:45pm.')
     print('README: installed pinned model, built program and ran commands; WAV and stdin stream agree')
     examples = sorted(path for path in Path('examples').rglob('*') if path.is_file())

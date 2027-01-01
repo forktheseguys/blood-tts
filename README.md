@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/numbers.webp" width="100%" alt="10 English voices. The program is 1.18 MB on the test Mac, separate from the model. WAV and raw PCM are mono, 24 kHz, 16-bit. A session returns up to 100 ms of speech per chunk.">
+  <img src="assets/readme/numbers.webp" width="100%" alt="10 English voices. The program is 1.37 MB on the test Mac, separate from the model. WAV and raw PCM are mono, 24 kHz, 16-bit. A session returns up to 100 ms of speech per chunk.">
 </p>
 
 <a id="ten-voices"></a>
@@ -31,7 +31,7 @@
 </h2>
 
 <p align="center">
-  <img src="assets/readme/voices.webp" width="100%" alt="Each voice reading ‘The train arrives before noon.’ at normal speed. Eleanor 1.945 s, Martha 1.87 s, Serena 1.925 s, Iris 1.81 s, Grace 1.97 s, Edith 1.865 s, Otis 1.98 s, Vincent 1.87 s, Max 2.47 s, Danny 2.045 s.">
+  <img src="assets/readme/voices.webp" width="100%" alt="Each voice reading ‘The train arrives before noon.’ at normal speed. Eleanor 1.935 s, Martha 1.86 s, Serena 1.915 s, Iris 1.8 s, Grace 1.96 s, Edith 1.855 s, Otis 1.97 s, Vincent 1.86 s, Max 2.46 s, Danny 2.035 s.">
 </p>
 
 [Get the model](#get-the-model) once for all ten voices. Eleanor is the default. To switch, pass a name like `--voice Iris`.
@@ -82,7 +82,8 @@ their SHA-256 sums and adds our English dictionary. The folder is
 For a local copy of the seven files, set `BLOOD_TTS_BASE_URL` to the
 absolute path of their folder. A damaged download stops the script. Remove
 the named file and run the script again.
-Once the program and model are both in place, the second script to run prepares `speech.pack` automatically.
+Once the program and model are both in place, the second script to run
+prepares `speech.pack` automatically if the model folder is writable.
 
 <a id="use-it"></a>
 
@@ -150,7 +151,7 @@ text with nothing to speak. Errors go to standard error.
 </h2>
 
 <p align="center">
-  <img src="assets/readme/stream.webp" width="100%" alt="Eleanor saying ‘Hello there.’ in the Blood example. The stream delivers nine chunks of 100 ms and one of 65 ms, or 23,160 samples at 24 kHz.">
+  <img src="assets/readme/stream.webp" width="100%" alt="Eleanor saying ‘Hello there.’ in the Blood example. The stream delivers nine chunks of 100 ms and one of 55 ms, or 22,920 samples at 24 kHz.">
 </p>
 
 Load the model once. Send text in pieces. Pull up to 100 ms of speech at a

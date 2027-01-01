@@ -25,6 +25,8 @@ test "session: cancel queued and buffered text, restart, finish and drop" {
             let chunk = s.pull(m)?
             if chunk.is_empty() { break }
             assert chunk.len() <= 4800 && chunk.len() % 2 == 0
+            // The README greeting has nine 100 ms chunks and a 55 ms tail.
+            assert chunk.len() == if n < 9 * 4800 { 4800u64 } else { 55 * 48u64 }
             n += chunk.len()
         }
         assert n == 22920 * 2
