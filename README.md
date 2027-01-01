@@ -120,6 +120,8 @@ printf '%s\n' 'Hello there.' | out/blood-tts > hello.pcm
 | `--speed X` | From 0.5 to 2. Normal speed is 1. |
 | `--threads N` | Limit the number of workers. The default is 8. |
 | `--model FOLDER` | Look here instead of `BLOOD_TTS_MODEL` or, if that is unset, `models/kitten` in the current folder. |
+| `--prepare` | Save an optional `speech.pack` in the model folder and exit. Later runs use it automatically. Keep the original files. |
+| `--clauses N` | Allow up to 2 or 3 parts per utterance at clause marks. Off by default because it changes pauses and melody. |
 | `--` | End the options before text that starts with a dash. |
 
 For long sentences the stream starts with an approximate opening and fades

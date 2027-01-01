@@ -11,6 +11,25 @@ these files unchanged while opening them: the loader uses read-only
 mappings. A missing, damaged or incompatible file can raise
 `voice.ModelError`; reinstall into a fresh folder rather than mixing revisions.
 
+## Optional prepared filters
+
+Run `out/blood-tts --model FOLDER --prepare` once to save the packed filters
+in `FOLDER/speech.pack` (about 71 MB). The CLI uses this file when present
+and still checks the original weights. Regenerate a damaged or incompatible
+cache with the same command, or remove just `speech.pack` to opt out.
+Do not edit a mapped file in place. Preparation replaces the file atomically.
+
+For the library, keep the mapping alive for as long as the model is in use:
+
+```blood
+let image = voice.speech_image(folder)?
+defer { let _ = try image.close() }
+let model = voice.Speech.open(folder, threads, image.view_of())?
+```
+
+A missing cache gives an empty view. Passing that view or omitting the third
+argument packs the filters in memory instead.
+
 ## Start, feed and pull
 
 Load `voice.Speech.open(folder, threads)` once. Resolve a speaker with
@@ -51,6 +70,10 @@ while true {
   phoneme symbols can join the next sentence within a paragraph. Long
   sentences split at a clause or word boundary within 350 symbols. There
   are 3,600 silent samples between utterances. No automatic flush on a timer.
+  To allow extra clause breaks, pass 2 or 3 as the third argument to
+  `session.start` or the second to `model.utterances`. Each part needs at
+  least 25 phoneme symbols. Each is planned separately, so pauses, timing
+  and melody can change. Omit the argument for the original reading.
 - `session.cancel()` can run on another thread, even during `pull`. It
   sets an atomic flag without waiting for the owner. Stop is idempotent.
   Idle buffers are discarded; active work observes the flag, joins its
@@ -164,8 +187,9 @@ before those results can reach the caller.
 
 | Work on one worker | Maximum unit before polling again |
 |---|---|
-| Convolution, transpose or dense projection | Four rows (one at edges and on transpose); the largest projection is 4 × 768 × 2,048 = 6,291,456 multiply-adds |
-| Attention, recurrent gates, GELU | One query head over at most 353 tokens; one 128-unit LSTM step; 4,096 activations |
+| Convolution and transpose | Four rows (one at edges and on transpose); one four-row product per transformed filter panel |
+| Wide text projections | At most 32 products of 6 rows × 16 outputs × 2,048 inputs = 6,291,456 multiply-adds |
+| Attention, recurrent gates, GELU | One query head, or four queries over 128 keys or one 16-channel value block over at most 512 keys; one 128-unit LSTM step; 4,096 activations |
 | Instance statistics and normalization | 4,096 values (1,024 groups of four or 4,096 scalars) per reduction block; one output row |
 | Source and Fourier transforms | 256 source samples × 9 harmonics or 256 frames × 11 bins × 20 taps |
 | Adaptive, residual and sample passes | 128 rows or 16,384 scalar elements; PCM packing at most 2,400 samples |
