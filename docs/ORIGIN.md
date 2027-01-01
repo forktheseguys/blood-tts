@@ -56,6 +56,21 @@ weights and numeric traces remain local test data. No audio was played.
 - Tiling, job partition and polynomial range reductions: written for this task using Blood v0.0.23's guide and std library (simd, tasks, f32/f64 math, perf). Exact GELU uses standard erf. Trigonometry and exp have standard-library fallbacks.
 - Throughput: own timing harness, parallel CPU load measurements, planning cost estimates. No external kernels or dependencies.
 
+[The generator](../voice/net/win.blood) uses one-dimensional Winograd
+minimal filtering. The method is described by Andrew Lavin and Scott Gray,
+[Fast Algorithms for Convolutional Neural Networks](https://arxiv.org/abs/1509.09308)
+(CVPR 2016). We derived the constants for `F(6,3)` and `F(5,4)` by polynomial
+interpolation. Both need eight points: 0, ±1, ±2, ±½ and infinity.
+
+For each finite point `a`, take `P(t) = t(t²−1)(t²−4)(t²−¼)`. The input row
+is the coefficient vector of `P(t)/(t−a)` in ascending powers. The filter
+row evaluates the tap polynomial `g(a)` times `1/P′(a)`: −1 at zero, −2/9
+at ±1, 1/90 at ±2 and 32/45 at ±½. The last pair uses `4g(a)` times 8/45.
+Multiply the two results and weight by `a^j` for output `j` starting at zero.
+At infinity use the coefficients of `P(t) = t⁷−5.25t⁵+5.25t³−t` and the last
+tap; add that product only to the last output. For seven or eleven taps,
+use groups of four, padding the last group with a zero.
+
 ## Normalization
 
 The English reading rules, in particular abbreviation and unit lists, date,
