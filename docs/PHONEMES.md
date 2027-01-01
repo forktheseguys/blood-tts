@@ -87,7 +87,8 @@ project sentences. No audio was played.
   `AT&T`, `Q&A`, `R&D` and `B&B`, the ampersand becomes “and”. Only a
   written `&` next to a single capital cues spelling the two capitals on
   the other side. `Lexicon.read_sentence` uses the original mark positions
-  saved by the normalizer. Literal “NO and I” and “AT HOME” stay prose.
+  saved by the normalizer. Keep the plural on the final letter of `M&Ms`.
+  Literal “NO and I” and “AT HOME” stay prose.
 - In a fully capitalized sentence, capitalization alone no longer turns the
   words of “WHO LED US HERE?” into initials. Keep ordinary readings for
   WHO, LED, SAT, DOE, IT, US, AM and the article A. A single initialism or

@@ -27,9 +27,9 @@ test "degrees and short ampersand names reach the letter readings after normaliz
 test "only a written ampersand cues short initials, even across feeds" {
     provide { std.sys.Host } {
         let lex = Lexicon.open("data/english.lex")?
-        let inputs = ["AT&T", "AB&C", "NO & I", "R&D", "R & D", "Q&A", "B&B",
+        let inputs = ["AT&T", "AB&C", "NO & I", "R&D", "R & D", "Q&A", "B&B", "M&Ms", "Q&As",
             "NO and I", "AT and T", "C and NO", "C & NO", "NO and I and NO & I"]
-        let expected = ["ˌAtˈi ænd tˈi", "ˌAbˈi ænd sˈi", "ˌɛnˈO ænd ˌI", "ˈɑɹ ænd dˈi", "ˈɑɹ ænd dˈi", "kjˈu ænd ˈA", "bˈi ænd bˈi",
+        let expected = ["ˌAtˈi ænd tˈi", "ˌAbˈi ænd sˈi", "ˌɛnˈO ænd ˌI", "ˈɑɹ ænd dˈi", "ˈɑɹ ænd dˈi", "kjˈu ænd ˈA", "bˈi ænd bˈi", "ˈɛm ænd ˈɛmz", "kjˈu ænd ˈAz",
             "nˈO ænd ˌI", "ˈæt ænd tˈi", "sˈi ænd nˈO", "sˈi ænd ˌɛnˈO", "nˈO ænd ˌI ænd ˌɛnˈO ænd ˌI"]
         for i in 0..inputs.len() {
             let input = inputs[i]

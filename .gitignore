@@ -6,6 +6,7 @@ zig-cache/
 /models/
 *.o
 *.wav
+*.pcm
 *.safetensors
 *.npz
 *.onnx

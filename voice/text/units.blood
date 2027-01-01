@@ -77,6 +77,7 @@ priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
     }
     let suffix = tok(t, j)
     let unit = unit_name(suffix, one)
+    if suffix is "beat" | "beats" && tok(t, j + 1) == "/" { unit = suffix.clone() }
     if unit.is_empty() { return .None }
     if square { unit = "square $unit" }
     let next = tok(t, j + 1)
@@ -97,8 +98,14 @@ priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
         if temp == "F" { return .Some(("$unit Fahrenheit", j + 2)) }
     }
     if next == "/" {
-        let per = rate_unit(tok(t, j + 2))
-        if !per.is_empty() { return .Some(("$unit per $per", j + 3)) }
+        let end = j + 1
+        while tok(t, end) == "/" {
+            let per = rate_unit(tok(t, end + 1))
+            if per.is_empty() { break }
+            unit.push(" per $per")
+            end += 2
+        }
+        return .Some((unit, end))
     }
     if next == "." && adjacent(t, j + 1) && !final_dot(t, j + 1) && !capital(tok(t, j + 2)) {
         return .Some((unit, j + 2))

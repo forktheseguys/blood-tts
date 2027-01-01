@@ -73,7 +73,7 @@ case ${1:-} in
         suite first-sentence 14 speech
         suite session 2 session
         suite early-sound 3 early
-        readings=$(fixtures readings 1021)
+        readings=$(fixtures readings 1030)
         splits=$(fixtures splits 663)
         contrasts=$(fixtures pronunciations 204)
         sentences=$(fixtures phonemes 1009)

@@ -101,9 +101,12 @@ priv fn pronounce(lex: Lexicon, text: str, guess: str -> str, stop: voice.Stop, 
         }
         let tag = reading_tag(lex.model, parts, i)
         // Only the written symbol cues initials. “NO and I” stays prose.
-        if part.word.len() == 2 && capital_letters(part.word) &&
-            (i + 2 < n && parts[i + 1].amp && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word) ||
-            i >= 2 && parts[i - 1].amp && parts[i - 2].word.len() == 1 && capital(parts[i - 2].word)) {
+        let right = i >= 2 && parts[i - 1].amp && parts[i - 2].word.len() == 1 && capital(parts[i - 2].word)
+        if right && part.word.len() == 2 && capital(part.word) && part.word.ends_with("s") {
+            sounds.push(add_s(spell_letters(part.word[..1])))
+        }
+        else if part.word.len() == 2 && capital_letters(part.word) &&
+            (right || i + 2 < n && parts[i + 1].amp && parts[i + 2].word.len() == 1 && capital(parts[i + 2].word)) {
             sounds.push(spell_letters(part.word))
         }
         else if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {
