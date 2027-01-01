@@ -89,13 +89,12 @@ priv fn win_conv(matrices: [Filter], bias: [f32], x: [f32], dilation: u64, mut y
                 }
             }
         }
-        let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
         let size = count * c
         for i in 0..6 {
             let src = input[i * pitch..(i + 1) * pitch]
             for tile in 0..count / 4 {
                 if stop.requested() { return }
-                four(matrices[i], src, tile * 4 * width, win, mut output, i * size + tile * 4 * c, image)
+                win_product(matrices[i], src[tile * 4 * width..], mut output[i * size + tile * 4 * c..], image)
             }
         }
         for t in 0..n {
@@ -119,4 +118,11 @@ priv fn win_conv(matrices: [Filter], bias: [f32], x: [f32], dilation: u64, mut y
         }
         first += n
     }
+}
+
+// All Winograd products are dense, zero-biased and full vectors.
+@overflow(wrap)
+priv fn win_product(f: Filter, x: [f32], mut y: [f32], image: [u8]) {
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    product(f, x, 0, win, mut y, 0, image, true)
 }

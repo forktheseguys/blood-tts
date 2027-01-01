@@ -3,8 +3,15 @@ namespace voice.net
 
 // 4 rows x 16 outputs. Reuse each weight load four times. Caller has
 // proved the whole window valid and the products fit the packed buffers.
-@overflow(wrap)
 priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u64, image: [u8]) {
+    product(f, x, start, win, mut dst, at, image, false)
+}
+
+// Winograd products have full vectors and no bias. Share the unrolled
+// kernel but let the compiler drop all edge handling in that case.
+@inline(always)
+@overflow(wrap)
+priv fn product(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u64, image: [u8], full: bool) {
     let step = win.stride * f.inputs
     let w = weights(f, image)
     let o: u64 = 0
@@ -13,24 +20,15 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
     // slices let the compiler share a bounds check across all four rows.
     let flat = win.dilation == 1
     let taps = if flat { 1u64 } else { f.kernel }
-    let width = if flat { f.inputs * f.kernel } else { f.inputs }
+    let width = if full { f.inputs } else if flat { f.inputs * f.kernel } else { f.inputs }
     while o < f.outputs {
-        let a0 = load4(f.bias, o + 0)
-        let b0 = load4(f.bias, o + 4)
-        let c0 = load4(f.bias, o + 8)
-        let d0 = load4(f.bias, o + 12)
-        let a1 = a0
-        let b1 = b0
-        let c1 = c0
-        let d1 = d0
-        let a2 = a0
-        let b2 = b0
-        let c2 = c0
-        let d2 = d0
-        let a3 = a0
-        let b3 = b0
-        let c3 = c0
-        let d3 = d0
+        let z = splat(0.0)
+        let sums: [simd<f32, 4>; 16] = [z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z]
+        if !full {
+            for t in 0..4 {
+                for g in 0..4 { sums[t * 4 + g] = load4(f.bias, o + g * 4) }
+            }
+        }
         for k in 0..taps {
             let base = start + k * win.dilation * f.inputs
             let x0s = x[base..base + width]
@@ -40,73 +38,40 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
             let ws = w[p * 4..p * 4 + width * 64]
             for i in 0..width / 4 {
                 let tile = ws[i * 256..i * 256 + 256]
-                let v0 = load4(x0s, i * 4)
-                let v1 = load4(x1s, i * 4)
-                let v2 = load4(x2s, i * 4)
-                let v3 = load4(x3s, i * 4)
+                let a: [simd<f32, 4>; 4] = [load4(x0s, i * 4), load4(x1s, i * 4), load4(x2s, i * 4), load4(x3s, i * 4)]
                 for lane in 0..4 {
-                    let wa = weight4(tile, lane * 16 + 0)
-                    let wb = weight4(tile, lane * 16 + 4)
-                    let wc = weight4(tile, lane * 16 + 8)
-                    let wd = weight4(tile, lane * 16 + 12)
-                    let x0 = splat(std.simd.f32x4.lane(v0, lane))
-                    a0 = madd(x0, wa, a0)
-                    b0 = madd(x0, wb, b0)
-                    c0 = madd(x0, wc, c0)
-                    d0 = madd(x0, wd, d0)
-                    let x1 = splat(std.simd.f32x4.lane(v1, lane))
-                    a1 = madd(x1, wa, a1)
-                    b1 = madd(x1, wb, b1)
-                    c1 = madd(x1, wc, c1)
-                    d1 = madd(x1, wd, d1)
-                    let x2 = splat(std.simd.f32x4.lane(v2, lane))
-                    a2 = madd(x2, wa, a2)
-                    b2 = madd(x2, wb, b2)
-                    c2 = madd(x2, wc, c2)
-                    d2 = madd(x2, wd, d2)
-                    let x3 = splat(std.simd.f32x4.lane(v3, lane))
-                    a3 = madd(x3, wa, a3)
-                    b3 = madd(x3, wb, b3)
-                    c3 = madd(x3, wc, c3)
-                    d3 = madd(x3, wd, d3)
+                    for t in 0..4 {
+                        let v = splat(std.simd.f32x4.lane(a[t], lane))
+                        for g in 0..4 {
+                            let j = 4 * t + g
+                            sums[j] = madd(v, weight4(tile, lane * 16 + g * 4), sums[j])
+                        }
+                    }
                 }
             }
-            p += width / 4 * 64
-            // Some layers have two extra input channels. Reuse each tail
-            // weight across all four rows too, without reading past a row.
-            for i in width / 4 * 4..width {
-                let wa = weight4(w, p)
-                let wb = weight4(w, p + 4)
-                let wc = weight4(w, p + 8)
-                let wd = weight4(w, p + 12)
-                let x0 = splat(x[base + i])
-                let x1 = splat(x[base + i + step])
-                let x2 = splat(x[base + i + 2 * step])
-                let x3 = splat(x[base + i + 3 * step])
-                a0 = madd(x0, wa, a0)
-                b0 = madd(x0, wb, b0)
-                c0 = madd(x0, wc, c0)
-                d0 = madd(x0, wd, d0)
-                a1 = madd(x1, wa, a1)
-                b1 = madd(x1, wb, b1)
-                c1 = madd(x1, wc, c1)
-                d1 = madd(x1, wd, d1)
-                a2 = madd(x2, wa, a2)
-                b2 = madd(x2, wb, b2)
-                c2 = madd(x2, wc, c2)
-                d2 = madd(x2, wd, d2)
-                a3 = madd(x3, wa, a3)
-                b3 = madd(x3, wb, b3)
-                c3 = madd(x3, wc, c3)
-                d3 = madd(x3, wd, d3)
-                p += 16
+            if !full {
+                // Some layers have two extra input channels.
+                for i in width / 4 * 4..width {
+                    for t in 0..4 {
+                        let v = splat(x[base + t * step + i])
+                        for g in 0..4 {
+                            let j = 4 * t + g
+                            sums[j] = madd(v, weight4(ws, i * 16 + g * 4), sums[j])
+                        }
+                    }
+                }
+            }
+            p += width * 16
+        }
+        for t in 0..4 {
+            let out = at + t * f.outputs + o
+            let j = t * 4
+            if full {
+                for g in 0..4 { store4(sums[j + g], mut dst, out + g * 4) }
+            } else {
+                put(mut dst, out, f.outputs - o, sums[j], sums[j + 1], sums[j + 2], sums[j + 3])
             }
         }
-        let left = f.outputs - o
-        put(mut dst, at + o, left, a0, b0, c0, d0)
-        put(mut dst, at + o + 1 * f.outputs, left, a1, b1, c1, d1)
-        put(mut dst, at + o + 2 * f.outputs, left, a2, b2, c2, d2)
-        put(mut dst, at + o + 3 * f.outputs, left, a3, b3, c3, d3)
         o += 16
     }
 }
