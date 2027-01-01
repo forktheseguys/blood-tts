@@ -96,13 +96,32 @@ priv fn trig4(x: simd<f32, 4>, cosine: bool) -> simd<f32, 4> {
         p = madd(p, s, splat(1.0))
         return std.simd.f32x4.select(a > splat(1.570796327), splat(0.0) - p, p)
     }
+    let p = sine_series(z, s)
+    std.simd.f32x4.select(r < splat(0.0), splat(0.0) - p, p)
+}
+
+@inline(always)
+priv fn sine_series(z: simd<f32, 4>, s: simd<f32, 4>) -> simd<f32, 4> {
     let p = madd(splat(1.0 / 6227020800.0), s, splat(-1.0 / 39916800.0))
     p = madd(p, s, splat(1.0 / 362880.0))
     p = madd(p, s, splat(-1.0 / 5040.0))
     p = madd(p, s, splat(1.0 / 120.0))
     p = madd(p, s, splat(-1.0 / 6.0))
-    p = madd(p, z * s, z)
-    std.simd.f32x4.select(r < splat(0.0), splat(0.0) - p, p)
+    madd(p, z * s, z)
+}
+
+// The snake activation only uses the square: reduce by pi, not 2*pi,
+// so there is no quadrant fold or sign correction in the hot loop.
+@inline(always)
+priv fn sin_squared4(x: simd<f32, 4>) -> simd<f32, 4> {
+    if std.simd.boolx4.bitmask(x * x > splat(16384.0 * 16384.0)) != 0 {
+        let y = sin4(x)
+        return y * y
+    }
+    let q = nearest4(x * splat(0.31830988618))
+    let r = madd(q, splat(0.00000008742278), madd(q, splat(-3.141592741012573), x))
+    let y = sine_series(r, r * r)
+    y * y
 }
 
 @inline(always)

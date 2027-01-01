@@ -151,8 +151,8 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
                     let v = ((x - p.hi) - p.lo) * p.inv
                     v = madd(v, p.scale, p.bias)
                     v = p.gain * v + p.offset
-                    let sine = sin4(v * p.alpha)
-                    store4(v + (sine * sine) / p.alpha, mut z, (t - lo + pad - shift) * c + g * 4)
+                    let square = sin_squared4(v * p.alpha)
+                    store4(v + square / p.alpha, mut z, (t - lo + pad - shift) * c + g * 4)
                 }
             }
             match layer.filter {

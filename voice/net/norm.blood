@@ -114,8 +114,7 @@ priv fn normalize_into(x: [f32], channels: u64, scale: [f32], bias: [f32], eps: 
                     v = (splat(1.0) + load4(params, c)) * v + load4(params, channels + c)
                     if alpha.len() > 0 {
                         let gain = load4(alpha, c)
-                        let sine = sin4(v * gain)
-                        v = v + (sine * sine) / gain
+                        v = v + sin_squared4(v * gain) / gain
                     } else { v = std.simd.f32x4.select(v < splat(0.0), v * splat(0.2), v) }
                 }
                 store4(v, mut dst, out + c)
