@@ -59,6 +59,13 @@ def sound(model):
         path = Path(work) / 'speech.wav'
         audio.check(path, model)
         rows = audio.fixtures()
+        # Automatic phrasing must not displace the original long reading.
+        long = max(rows, key=lambda row: len(row['text']))
+        audio.speak(path, long['voice'], long['text'], model, '--clauses', '1')
+        whole = audio.measure(path)
+        assert whole['sha256'] != long['expected']['sha256']
+        assert not audio.edits(long['text'], whole['transcript']), whole
+        print('Unsplit long sentence: exact words from a fresh transcription')
         case = rows[1]
         wrong = 'Please put the bowl by the window.'
         audio.speak(path, case['voice'], wrong, model)

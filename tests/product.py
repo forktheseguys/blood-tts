@@ -44,7 +44,7 @@ def options():
         assert 'speed' in error.lower() and '0.5' in error and '2' in error, error
     for args in (['--unknown'], ['--threads', '0'], ['--model'], ['-o'], ['--speed'], ['--voice']):
         run(*args, status=2)
-    for value in ('0', '1', '4', 'two'):
+    for value in ('0', '4', 'two'):
         run('--clauses', value, HELLO, status=2)
     for args in ([HELLO], ['--voices'], ['-o', '-'], ['--own-level'], ['--clauses', '2'], ['--speed', '1'], ['--voice', 'Iris']):
         run('--prepare', *args, status=2)
@@ -170,6 +170,27 @@ def install_order(pcm):
     print('Automatic preparation: both install orders and a custom folder')
 
 
+def clauses():
+    texts = json.loads(Path('tools/texts.json').read_text())
+    long = texts['long']
+    separated = long.replace('bridge, ', 'bridge,\n\n')
+    triple = '; '.join([texts['medium'][:-1] + ' on your way to the station'] * 3) + '.'
+    args = ['--voice', 'Iris']
+    for output in ([], ['-o', '/dev/stdout']):
+        cmd = args + output
+        for text in (texts['short'], texts['medium'], long.replace(',', '')):
+            assert run(*cmd, text) == run(*cmd, '--clauses', '1', text)
+        three = run(*cmd, triple)
+        assert three == run(*cmd, '--clauses', '1', triple.replace('; ', ';\n\n'))
+        assert three != run(*cmd, '--clauses', '1', triple)
+        default = run(*cmd, long)
+        assert default != run(*cmd, '--clauses', '1', long)
+        assert default == run(*cmd, '--clauses', '1', separated)
+        for n in ('1', '4', '8'):
+            assert run(*cmd, '--threads', n, data=long.encode()) == default
+    print('Automatic clauses: marked long sentence only, identical splits for file, stream and thread counts')
+
+
 def prepared(pcm):
     path = MODEL / 'speech.pack'
     assert not path.exists()
@@ -238,6 +259,7 @@ def main(work, source):
     input_output(pcm)
     offline(pcm)
     prepared(pcm)
+    clauses()
 
 
 if __name__ == '__main__':

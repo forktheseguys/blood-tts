@@ -87,14 +87,14 @@ priv fn pack_sides(weights: Tensors, threads: u64) -> (voice.net.TextSide, voice
     }
 }
 
-pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence], clauses: u64 = 1) -> Vec<str> needs { std.tasks.Tasks } {
+pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence], clauses: u64 = 0) -> Vec<str> needs { std.tasks.Tasks } {
     let groups = voice.text.Utterances.new(clauses)
     let parts: Vec<str> = []
     for sentence in sentences {
         let phones = m.lexicon.phonemes(sentence.words, { word =>
             m.letters.guess(word)
         })
-        for piece in move groups.add(phones, sentence.paragraph_end) { parts.push(move piece) }
+        for piece in move groups.add(phones, sentence.paragraph_end, sentence.words) { parts.push(move piece) }
     }
     for piece in move groups.finish() { parts.push(move piece) }
     parts

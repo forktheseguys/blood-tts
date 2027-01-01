@@ -154,3 +154,51 @@ test "extra clause cuts are optional, bounded and do not leave short pieces" {
     assert three.add("hi, $words, ok.", true) == ["hi, $words, ok."]
     assert three.add("$words $words.", true) == ["$words $words."]
 }
+
+// Include multibyte symbols so byte offsets cannot stand in for phone counts.
+priv fn phrase(size: u64) -> str {
+    let out = ""
+    for i in 0..size {
+        if i % 5 == 4 && i + 1 < size { out.push(" ") } else { out.push("ʃ") }
+    }
+    out
+}
+
+test "automatic clauses: thresholds count symbols in each sentence, not the pending text" {
+    let u = Utterances.new()
+    let off = Utterances.new(1)
+    let a = phrase(84)
+    let b = phrase(85)
+    let short = "$a, $a"
+    let long = "$a, $b"
+    assert u.add(short, true) == [short.clone()]
+    assert u.add("hˈI.", false).is_empty()
+    assert u.add(short, true) == ["hˈI. $short"]
+    assert u.add(long, true) == ["$a,", b.clone()]
+    assert off.add(long, true) == [long.clone()]
+    let x = phrase(112)
+    let two = "$x; $x; $x"
+    assert std.text.char_count(two) == 340
+    assert u.add(two, true).len() == 2
+    assert u.add("$two.", true) == ["$x;", "$x;", "$x."]
+    let big = phrase(148)
+    assert u.add("$big; $big: $big", true) == ["$big;", "$big:", big.clone()]
+}
+
+test "automatic clauses: choose a substantial front part and prefer strong marks" {
+    let u = Utterances.new()
+    let a = phrase(58)
+    let b = phrase(38)
+    let c = phrase(123)
+    assert u.add("$a, $b, $c", true) == ["$a, $b,", c.clone()]
+    for mark in [";", ":", "—"] {
+        assert u.add("$a$mark $b, $c", true) == ["$a$mark", "$b, $c"]
+    }
+    let small = phrase(20)
+    for text in ["$a $c", "$a $c, $small", "$small; $a $c", "$a, red, blue, green, $c",
+        "($a, $c)", "“$a; $c”", "($a, ($b: $c))", "“$a, $c", "$a, $c)”",
+        "\"$a, $c\"", "'$a, $c'", "$a John Smith, Junior $c", "$a 123,456 $c"] {
+        assert u.add(text, true) == [text.clone()]
+    }
+    assert u.add("($a, $b); $c", true) == ["($a, $b);", c.clone()]
+}

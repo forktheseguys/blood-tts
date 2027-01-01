@@ -79,9 +79,9 @@ def measure(path, stored=None, recognize=transcribe):
                 clipped=float(np.mean(np.abs(samples) >= 32767)), transcript=transcript)
 
 
-def speak(path, voice, text, model):
+def speak(path, voice, text, model, *options):
     path.unlink(missing_ok=True)
-    cmd = ['out/blood-tts', '--model', model]
+    cmd = ['out/blood-tts', '--model', model, *options]
     subprocess.run([*cmd, '--voice', voice, '-o', path, text], check=True, stdout=subprocess.DEVNULL)
 
 

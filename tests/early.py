@@ -157,7 +157,9 @@ def replay(row):
 
 
 rows = [line.split('\t') for line in Path('tests/early.tsv').read_text().splitlines() if not line.startswith('#')]
-jobs = [(f'{v}/{i+1}', ['--voice', v, text]) for v in VOICES for i, text in enumerate(sentences)]
+# Keep exercising the full long opening, even though the default now divides it.
+jobs = [(f'{v}/{i+1}', ['--voice', v, *(['--clauses', '1'] if text == TEXTS['long'] else []), text])
+        for v in VOICES for i, text in enumerate(sentences)]
 jobs.append(('350-phones', ['--voice', 'eleanor', 'go ' * 87 + 'a']))
 # Parallelize independent single-worker decodes, not the timing trials.
 single = dict(os.environ, BLOOD_THREADS='1')
@@ -191,6 +193,22 @@ def case(label, args, wav, probe, timings):
         assert joined == pcm + bytes(7200) + pcm
         print('PASS O2 first delivery before full generator, repeated bytes at 1/4/8 workers and across paragraphs')
     return mel
+
+
+# Also verify both actual openings and the default break on the long text.
+left, right = TEXTS['long'].split('bridge, ')
+for voice in VOICES:
+    streams, waves = [], []
+    for i, part in enumerate((left + 'bridge,', right)):
+        args = ['--voice', voice, part]
+        label = f'clause/{voice}/{i+1}'
+        wave_part = file_pcm((label, args))
+        streams.append(verify(render(args), label, wave_part)[0])
+        waves.append(wave_part)
+    args = ['--voice', voice, TEXTS['long']]
+    assert file_pcm((voice, args)) == bytes(7200).join(waves)
+    assert sp.check_output([work / 'blood-tts', *args]) == bytes(7200).join(streams)
+print('PASS O2 both default openings, exact joins and matching clause breaks for five voices')
 
 
 timings = []

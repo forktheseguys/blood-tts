@@ -175,7 +175,10 @@ The 30 recordings in `tests/audio.json` describe WAVs produced by blood-tts.
 The corpus and checks were written for this project. KittenML's
 `kittenml.kittenasr` and its cached `KittenML/kitten-asr-tiny` model are
 used for transcription only. Tests use NumPy and num2words. None of these
-tools or weights ship in the synthesizer.
+tools or weights ship in the synthesizer. On the automatic two-part long
+reading the recognizer writes “passed the fields” for “past the fields”
+(1 substitution in 368 words). The test also transcribes the unsplit
+reading separately and requires an exact word match.
 
 ## Session
 

@@ -224,3 +224,23 @@ test "speech level: smooth symmetric ceiling after gain, never before it" {
     let original = finish_wave(move signal, [1, 1], 1.0)?
     assert limited[600] == 0.625 && original[600] == 1.0
 }
+
+test "automatic clauses: skip names, numbers, lists, quotations and unmarked sentences" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let a = "The volunteer with the bright yellow jacket was checking the old notebook for the exact entry about"
+        let b = "before taking the early train from the little station at the other end of the valley to visit her sister."
+        for middle in ["Lincoln, Nebraska", "Robert Smith, Jr.", "Doe, Jane", "July 12, 2025", "1,250 dollars",
+            "212-555-0100", "apples, pears, bananas and grapes", "the last delivery", "(the first parcel, not the second)",
+            "\"the long way home, through the park\""] {
+            let sentences = voice.text.sentences("$a $middle $b")
+            let original = m.utterances(sentences, 1)
+            assert original.len() == 1 && std.text.char_count(original[0]) > 170
+            assert m.utterances(sentences) == original
+        }
+        let ready = voice.text.sentences("$a the last delivery, and she found it $b")
+        assert m.utterances(ready).len() == 2
+    }
+}

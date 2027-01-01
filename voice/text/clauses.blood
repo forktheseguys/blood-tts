@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+// Keep a byte offset for slicing and a symbol count for comparing distances.
+@derive(Copy)
+priv struct Breakpoint { at: u64, count: u64, strong: bool }
+
+// Normalization has already removed numeric separators. It can also have
+// inserted commas inside phone numbers and dates. Use spelling only to veto
+// unsafe marks, never to estimate the length of the spoken parts.
+priv fn safe_mark(left: str, right: str, comma: bool) -> bool {
+    let a = left.trim().split(" ")
+    let b = right.trim().split(" ")
+    // Reject both sides of any single-word list item.
+    if a.len() < 2 || b.len() < 2 { return false }
+    let before = a[a.len() - 1]
+    let after = b[0]
+    if numeric(before) || numeric(after) || capital(before) && capital(after) { return false }
+    if !comma { return true }
+    if capital(before) || capital(after) { return false }
+    let next = after.split("-")[0]
+    !lex_member(next, " zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen ") &&
+        !lex_member(next, " sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety ")
+}
+
+priv fn nearest(marks: [Breakpoint], low: u64, target: u64, high: u64) -> u64 {
+    let best: u64 = 0
+    let cost = std.u64.MAX
+    for mark in marks {
+        if mark.count < low || mark.count > high { continue }
+        let distance = std.num.max(mark.count, target) - std.num.min(mark.count, target)
+        let score = if mark.strong { distance } else { distance + high }
+        if score < cost { best = mark.at; cost = score }
+    }
+    best
+}
+
+priv fn automatic_cuts(phones: str, words: str) -> Vec<u64> {
+    if phones.len() <= 170 { return [] }
+    let n = std.text.char_count(phones)
+    if n <= 170 { return [] }
+    let source = if words.is_empty() { phones } else { words }
+    let sides = source.replace(";", ",").replace(":", ",").replace("—", ",").split(",")
+    if sides.len() < 2 { return [] }
+    let marks: Vec<Breakpoint> = []
+    let index: u64 = 0
+    let at: u64 = 0
+    let count: u64 = 0
+    let depth: u64 = 0
+    let quoted = false
+    for c: u32 in phones.chars() {
+        at += std.text.scalar_len(phones.byte(at))
+        count += 1
+        if c is '\"' | '\'' { quoted = !quoted }
+        if c is '(' | '“' { depth += 1 }
+        if c is ')' | '”' {
+            if depth == 0 { return [] }
+            depth -= 1
+        }
+        if c is ',' | ';' | ':' | '—' {
+            if index + 1 >= sides.len() { return [] }
+            if !quoted && depth == 0 && safe_mark(sides[index], sides[index + 1], c == ',') {
+                marks.push(Breakpoint { at, count, strong: c != ',' })
+            }
+            index += 1
+        }
+    }
+    if quoted || depth != 0 || index + 1 != sides.len() { return [] }
+    // Prefer a strong mark near two fifths. Only spend a second break
+    // when it leaves three substantial parts and an early first cut.
+    let minimum = std.num.max(40u64, n / 5)
+    if n > 340 {
+        let first = nearest(marks, minimum, n / 3, n * 2 / 5)
+        let second = nearest(marks, n * 3 / 5, n * 2 / 3, n - minimum)
+        if first != 0 && second != 0 { return [first, second] }
+    }
+    let cut = nearest(marks, minimum, n * 2 / 5, n * 3 / 5)
+    if cut == 0 { return [] }
+    [cut]
+}

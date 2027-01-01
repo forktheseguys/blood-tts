@@ -27,7 +27,7 @@ test "session: cancel queued and buffered text, restart, finish and drop" {
             assert chunk.len() <= 4800 && chunk.len() % 2 == 0
             n += chunk.len()
         }
-        assert n == 46320
+        assert n == 22920 * 2
         s.cancel()
         assert s.pull(m)?.is_empty()
         for i in 0..2 {

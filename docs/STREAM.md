@@ -13,8 +13,9 @@ mappings. A missing, damaged or incompatible file can raise
 
 ## Optional prepared filters
 
-Run `out/blood-tts --model FOLDER --prepare` once to save the packed filters
-in `FOLDER/speech.pack` (about 71 MB). The CLI uses this file when present
+When both program and model are available, the build or download script
+saves the packed filters in `FOLDER/speech.pack` (about 71 MB).
+To do it manually run `out/blood-tts --model FOLDER --prepare`. The CLI uses this file when present
 and still checks the original weights. Regenerate a damaged or incompatible
 cache with the same command, or remove just `speech.pack` to opt out.
 Do not edit a mapped file in place. Preparation replaces the file atomically.
@@ -67,13 +68,8 @@ while true {
   next utterance ahead of time. There is no background producer.
 - Splitting uses a completed lookahead word; a trailing dot alone doesn't
   rule out `Dr. Smith`. A blank line closes a paragraph. Fewer than 25
-  phoneme symbols can join the next sentence within a paragraph. Long
-  sentences split at a clause or word boundary within 350 symbols. There
+  phoneme symbols can join the next sentence within a paragraph. There
   are 3,600 silent samples between utterances. No automatic flush on a timer.
-  To allow extra clause breaks, pass 2 or 3 as the third argument to
-  `session.start` or the second to `model.utterances`. Each part needs at
-  least 25 phoneme symbols. Each is planned separately, so pauses, timing
-  and melody can change. Omit the argument for the original reading.
 - `session.cancel()` can run on another thread, even during `pull`. It
   sets an atomic flag without waiting for the owner. Stop is idempotent.
   Idle buffers are discarded; active work observes the flag, joins its
@@ -93,6 +89,21 @@ sh build.sh examples
 out/speak > speak.pcm
 ```
 
+## Long sentences
+
+Files and streams use the same breaks. Above 170 phoneme symbols, prefer a
+semicolon, colon or em dash to a comma near two fifths of the way through.
+Above 340, try two marks near the thirds if the first cut is early enough.
+Avoid names, numbers, single-word lists, quotes and parentheses. When no
+suitable mark is available, make no extra cut. These are text decisions,
+not timers. Each part is planned separately, so pauses and melody can change.
+
+Use `--clauses 1` for the unsplit reading, or 2 or 3 to force up to that
+many parts at successive marks, even in shorter sentences (minimum 25
+symbols per part). Pass the same number as the third argument of
+`session.start` or second of `model.utterances`; omission selects automatic
+mode. The model's 350-symbol limit still applies in all modes.
+
 ## Voice levels
 
 Each voice has one fixed gain. Neither the text nor the volume of earlier
@@ -102,7 +113,7 @@ value before fading or mixing. For the original levels and ±1 ceiling use
 (pass `""` for the image without prepared filters).
 
 We read all [30 texts](../tests/audio.tsv) with **each** voice at speed 1,
-without extra clause breaks. Before conversion to PCM we measured the
+without extra clause breaks (`--clauses 1`). Before conversion to PCM we measured the
 trimmed float samples without clipping. In each file we kept 5 ms blocks
 whose RMS exceeded −34 dB relative to that file's peak. We pooled their
 squared samples across the 30 files, then took the square root of the mean.
@@ -178,7 +189,8 @@ normal speed, including for quiet attacks below speed 1.
 
 `sh checks/early-sound.sh check` compares actual 16-bit streams with WAVs
 at normal speed. The [six sentences](../tests/early.py) include the medium
-and long baseline texts. A disposable build counts frames entering the
+and long baseline texts. The long example runs both as one utterance
+(`--clauses 1`) and with the default break. A disposable build counts frames entering the
 generator at every stdout delivery. On Eleanor's 5.96 s weather forecast
 with the shorter opening, the first 4,800 bytes came after **180 of 520**
 frames' worth of work, including probes. Only later did the counter rise
@@ -199,6 +211,8 @@ fade. Compare the largest adjacent-sample step across the fade, including
 both edges, to the largest in the file's 40 ms centered on that fade. The
 largest opening peak relative to the whole file was +0.603 dB. All 30
 suffixes matched exactly at the corresponding positions in the file.
+Both halves of the default long reading also passed for all five voices
+(worst log-mel difference 1.6262 dB).
 
 The queue budget starts at the first sample above 1% of the stream peak
 and ends **before** the fade. Time the remaining work from delivery of the

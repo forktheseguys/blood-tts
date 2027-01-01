@@ -145,8 +145,8 @@ pub fn sentences(text: str) -> Vec<Sentence> {
 /// Apply the length policy *after* G2P so we count phonemes, not English spelling.
 pub struct Utterances { priv pending: str, priv clauses: u64 }
 
-pub fn Utterances.new(clauses: u64 = 1) -> Utterances {
-    Utterances { pending: "", clauses: std.num.clamp(clauses, 1u64, 3) }
+pub fn Utterances.new(clauses: u64 = 0) -> Utterances {
+    Utterances { pending: "", clauses: std.num.min(clauses, 3u64) }
 }
 
 // Optional low-latency mode. Only subdivide completed utterances so feed
@@ -192,8 +192,7 @@ priv fn cut(s: str) -> (u64, u64) {
     (pos, n)
 }
 
-pub fn Utterances.add(mut u: Utterances, phonemes: str, paragraph_end: bool) -> Vec<str> {
-    let result: Vec<str> = []
+priv fn group(mut u: Utterances, phonemes: str, paragraph_end: bool, mut result: Vec<str>) {
     let joined = std.mem.replace(mut u.pending, "")
     if !joined.is_empty() && !phonemes.is_empty() { joined.push(" ") }
     joined.push(phonemes)
@@ -207,6 +206,21 @@ pub fn Utterances.add(mut u: Utterances, phonemes: str, paragraph_end: bool) -> 
         start += size
         while start < joined.len() && joined.byte(start) == ' ' { start += 1 }
     }
+}
+
+/// Count each completed sentence before joining a previous short one.
+/// Pass its normalized words to guard ambiguous marks like names and dates.
+pub fn Utterances.add(mut u: Utterances, phonemes: str, paragraph_end: bool, words: str = "") -> Vec<str> {
+    let result: Vec<str> = []
+    let start: u64 = 0
+    if u.clauses == 0 {
+        for end in move automatic_cuts(phonemes, words) {
+            group(mut u, phonemes[start..end].trim(), false, mut result)
+            start = end
+            while start < phonemes.len() && phonemes.byte(start) == ' ' { start += 1 }
+        }
+    }
+    group(mut u, phonemes[start..], paragraph_end, mut result)
     result
 }
 

@@ -33,11 +33,13 @@ The sentence count in `tests/readings.tsv` is **before** short sentences join.
   period at an actual boundary. For initials and dotted acronyms, retain the
   pause before likely starters even when keeping the text in one record.
 - After converting each `words` string to phonemes, pass them and the flag to
-  `voice.text.Utterances.new()`'s `add(phonemes, paragraph_end)` and drain
+  `voice.text.Utterances.new()`'s `add(phonemes, paragraph_end, words)` and drain
   `finish()` at EOF. These return vectors of phoneme strings. The unit is a
   Unicode scalar in the phoneme stream (including spaces and punctuation),
   **not** a byte or a letter in the input. Hold fewer than 25 symbols to join
-  the next sentence in the same paragraph. Above 350, cut at the last clause
+  the next sentence in the same paragraph. The [automatic clause rule](STREAM.md#long-sentences)
+  examines each sentence before that join, using normalized words to guard
+  ambiguous marks. Above 350, cut at the last clause
   mark in the window, otherwise at a space, otherwise at 350. This stage
   doesn't require a lexicon or infer pronunciation from English word length.
 

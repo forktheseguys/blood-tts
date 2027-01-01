@@ -68,9 +68,9 @@ case ${1:-} in
         suite kernels 9 net/reference net/conv net/lstm net/math net/norm net/team net/weights
         suite net-text 5 net/attention net/duration net/letters net/textside
         suite net-sound 5 net/sound net/source net/spectrum
-        suite normalize 11 text/normal text/sentences
-        suite lexicon 22 text/acronyms text/book text/forms text/lexicon text/phonemes text/stress text/tagger
-        suite first-sentence 12 speech
+        suite normalize 14 text/normal text/sentences
+        suite lexicon 23 text/acronyms text/book text/forms text/lexicon text/phonemes text/stress text/tagger
+        suite first-sentence 14 speech
         suite session 2 session
         suite early-sound 3 early
         readings=$(fixtures readings 1021)
@@ -164,6 +164,7 @@ PY
         covered cli '24 kHz mono WAV' 'O1/O7 first-sentence: command, WAV and raw PCM'
         rows audio '^WAV [0-9]+ (cached|transcribed) ' 30
         covered audio 'WER:' 'O1 audio: 30 fresh WAVs, word error rate and levels'
+        covered audio 'Unsplit long sentence:' 'O1 unsplit reading through fresh recognition'
         covered audio 'Missing word rejected: blue' 'O1 audio: missing word in a real WAV'
         ;;
     product)
@@ -178,6 +179,7 @@ PY
         covered product 'README: installed pinned model' 'O7 README, download, build, WAV and stdin stream'
         covered product 'Automatic preparation:' 'O7 both installation orders'
         covered product 'Built and ran example: examples/speak.blood' 'O7 library example and session'
+        covered product 'Automatic clauses:' 'O7 automatic long readings and opt-out'
         covered product 'D9: model selection' 'O7 help, version, voices and speed errors'
         covered product 'D9: single-bit damage' 'O7 damaged and incomplete models'
         covered product 'D9: empty input' 'O7 empty input, output errors, terminal and closed pipe'
