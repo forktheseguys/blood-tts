@@ -15,7 +15,9 @@ import sys
 operations = {
     'conv': [('let start = t * win.stride', 1)],  # up to 4 rows per tile
     'six': [('six(f, x[a..', 32)],  # up to 6 * 2048 * 32 * 16 multiply-adds
-    'attention': [('let at = t * c', 1), ('let start = h * head', 1), ('let z = load4(hidden, i)', 1024)],
+    'attention': [('let at = t * c', 1), ('let start = h * head', 1), ('let z = load4(hidden, i)', 1024),
+                  ('let k0 = k[i * width', 32), ('probability(mut scores[t * keys..', 1),
+                  ('let at = j * width + c * 16', 512)],
     'lstm': [('one(recurrent, h', 1)],
     # Adaptive affine and snake now run in this same row, under the tighter one-row limit.
     'norm': [('mean += x[base', 4096), ('let v = x[base', 4096),

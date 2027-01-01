@@ -54,7 +54,7 @@ priv fn residual_rows(x: [f32], mut dst: [f32], norm: TextNorm, stop: voice.Stop
     }
 }
 
-// Keep only one score row per worker. The decoder passes just the current
+// Keep at most four score rows per worker. The decoder passes just the current
 // query and its prefix of keys; ALBERT and the encoders pass all rows.
 @overflow(wrap)
 priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64,
@@ -62,11 +62,20 @@ priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64
     needs { std.tasks.Tasks } {
     let keys = k.len() / width
     let scale = 1.0 / head.to_f32().sqrt()
-    let n = work_rows(q.len() / width, threads)
+    let job_rows = work_rows(q.len() / width, threads)
+    let n = if head == 64 { (job_rows + 3) / 4 * 4 } else { job_rows }
     let y = Vec.filled<f32>(q.len(), 0.0)
     parallel_rows(mut y, n * width) { job, mut dst =>
-        let scores = Vec.filled<f32>(keys, 0.0)
-        for h in 0..dst.len() / head {
+        let scores = Vec.filled<f32>(4 * keys, 0.0)
+        let bulk = if head == 64 { dst.len() / (4 * width) } else { 0u64 }
+        for tile in 0..bulk {
+            for h in 0..width / head {
+                let a = (job * n + 4 * tile) * width + h * head
+                let b = h * head
+                queries4(q[a..], k[b..], v[b..], width, keys, scale, mut dst[4 * tile * width + b..], mut scores, stop)
+            }
+        }
+        for h in bulk * 4 * width / head..dst.len() / head {
             if stop.requested() { break }
             let start = h * head
             let a = job * n * width + start
@@ -106,7 +115,7 @@ priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64
                 scores[i] = std.simd.f32x4.reduce_add(sum) * scale
                 i += 1
             }
-            probability(mut scores)
+            probability(mut scores[..keys])
             // Consecutive groups of values stay in registers over all keys.
             let c: u64 = 0
             while c + 64 <= head {
@@ -226,4 +235,69 @@ priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
         residual_rows(x[job * n * c..], mut dst, f.norm, stop)
     }
     out
+}
+
+// Compute four queries of one 64-channel head with shared keys and values.
+@overflow(wrap)
+priv fn queries4(q: [f32], k: [f32], v: [f32], width: u64, keys: u64, scale: f32, mut dst: [f32],
+    mut scores: [f32], stop: voice.Stop) {
+    let q0 = q[..64]
+    let q1 = q[width..width + 64]
+    let q2 = q[2 * width..2 * width + 64]
+    let q3 = q[3 * width..3 * width + 64]
+    let i: u64 = 0
+    while i + 4 <= keys {
+        if i % 128 == 0 && stop.requested() { return }
+        let k0 = k[i * width..i * width + 64]
+        let k1 = k[(i + 1) * width..(i + 1) * width + 64]
+        let k2 = k[(i + 2) * width..(i + 2) * width + 64]
+        let k3 = k[(i + 3) * width..(i + 3) * width + 64]
+        let z = splat(0.0)
+        let sums: [simd<f32, 4>; 16] = [z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z]
+        for g in 0..16 {
+            let x = g * 4
+            let u: [simd<f32, 4>; 4] = [load4(q0, x), load4(q1, x), load4(q2, x), load4(q3, x)]
+            let b: [simd<f32, 4>; 4] = [load4(k0, x), load4(k1, x), load4(k2, x), load4(k3, x)]
+            for t in 0..4 {
+                for r in 0..4 {
+                    let a = 4 * t + r
+                    sums[a] = madd(u[t], b[r], sums[a])
+                }
+            }
+        }
+        for t in 0..4 {
+            for r in 0..4 {
+                scores[t * keys + i + r] = std.simd.f32x4.reduce_add(sums[4 * t + r]) * scale
+            }
+        }
+        i += 4
+    }
+    for t in 0..4 {
+        if stop.requested() { return }
+        for j in i..keys {
+            let sum = splat(0.0)
+            for g in 0..16 { sum = madd(load4(q, t * width + g * 4), load4(k, j * width + g * 4), sum) }
+            scores[t * keys + j] = std.simd.f32x4.reduce_add(sum) * scale
+        }
+        probability(mut scores[t * keys..(t + 1) * keys])
+    }
+    for c in 0..4 {
+        if stop.requested() { return }
+        let z = splat(0.0)
+        let sums: [simd<f32, 4>; 16] = [z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z]
+        for j in 0..keys {
+            let at = j * width + c * 16
+            let tile = v[at..at + 16]
+            for t in 0..4 {
+                let p = splat(scores[t * keys + j])
+                for g in 0..4 {
+                    let a = 4 * t + g
+                    sums[a] = madd(p, load4(tile, g * 4), sums[a])
+                }
+            }
+        }
+        for t in 0..4 {
+            for g in 0..4 { store4(sums[4 * t + g], mut dst, t * width + c * 16 + g * 4) }
+        }
+    }
 }

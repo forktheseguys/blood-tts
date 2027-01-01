@@ -101,3 +101,16 @@ test "wide projection handles partial rows and panel boundaries" {
         }
     }
 }
+
+test "64-wide attention matches individual queries including head and job boundaries" {
+    provide { std.tasks.PoolTasks } {
+        let q = samples(13 * 128, 63)
+        let k = samples(17 * 128, 64)
+        let v = samples(17 * 128, 65)
+        let want: Vec<f32> = []
+        for t in 0..13 {
+            want.append_copy(attend(q.view_of()[t * 128..t * 128 + 128], k, v, 128, 64, 1))
+        }
+        for threads in [1u64, 3, 8] { assert identical(want, attend(q, k, v, 128, 64, threads)) }
+    }
+}

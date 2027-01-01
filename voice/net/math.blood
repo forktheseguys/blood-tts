@@ -152,8 +152,15 @@ pub fn atan24(y: simd<f32, 4>, x: simd<f32, 4>) -> simd<f32, 4> {
 }
 
 priv fn probability(mut x: [f32]) {
-    let top = x[0]
-    for v in x { top = std.num.max(top, v) }
+    let high = splat(x[0])
+    let at: u64 = 0
+    while at + 4 <= x.len() {
+        let v = load4(x, at)
+        high = std.simd.f32x4.select(v > high, v, high)
+        at += 4
+    }
+    let top = std.simd.f32x4.reduce_max(high)
+    while at < x.len() { top = std.num.max(top, x[at]); at += 1 }
     // Values well below one ulp of the maximum can still matter together.
     let sum: f64 = 0.0
     let i: u64 = 0
