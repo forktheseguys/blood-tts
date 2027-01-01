@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn expanded(frames: u64, kernel: u64, stride: u64, pad: u64, extra: u64) -> u64 {
+    if frames == 0 { return 0 }
+    let n = (frames - 1) * stride + kernel + extra
+    if n > 2 * pad { n - 2 * pad } else { 0 }
+}
+
+/// Gather rather than scatter, so each output row has a single owner.
+pub fn Filter.transpose(f: Filter, x: [f32], stride: u64, pad: u64,
+    extra: u64, threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32> needs { std.tasks.Tasks } {
+    let rows = expanded(x.len() / f.inputs, f.kernel, stride, pad, extra)
+    let win = Window { stride, pad, dilation: 1, reverse: true }
+    evaluate(f, x, win, rows, threads, stop)
+}
+
+// The two generator upsamplers have kernel = 2 * stride. For each phase
+// only taps phase and phase + stride contribute, in that order. Pack them
+// as one linear projection of [current row, previous row] to all phases.
+priv fn upsample_filter(w: [f32], bias: [f32], inputs: u64, stride: u64) -> Filter {
+    let c = bias.len()
+    let f = storage(w, [], 2 * inputs, 1)
+    for phase in 0..stride {
+        let _ = std.slice.copy_from(mut f.bias[phase * c..], bias)
+        for group in 0..c / 16 {
+            let at = (phase * c + group * 16) * 2 * inputs
+            for tap in 0..2 {
+                for i in 0..inputs {
+                    let base = ((i * c + group * 16) * 2 + tap) * stride + phase
+                    for j in 0..16 { f.data[at + j] = w[base + j * 2 * stride] }
+                    at += 16
+                }
+            }
+        }
+    }
+    f
+}
+
+// Keep the two half-strides of padding; the next pass reads the center.
+priv fn upsample(f: Filter, x: [f32], threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let c = f.inputs / 2
+    let pairs = Vec.filled<f32>(2 * x.len() + f.inputs, 0.0)
+    for row in 0..x.len() / c {
+        if stop.requested() { return [] }
+        let src = x[row * c..(row + 1) * c]
+        let _ = std.slice.copy_from(mut pairs[row * 2 * c..], src)
+        let _ = std.slice.copy_from(mut pairs[(row * 2 + 3) * c..], src)
+    }
+    f.linear(pairs, threads, stop)
+}
+
+/// One kernel per channel [channels,1,kernel]. Right-hand output padding = extra.
+pub fn depthwise_transpose(x: [f32], w: [f32], bias: [f32], channels: u64, kernel: u64,
+    stride: u64, pad: u64, extra: u64, threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    let frames = x.len() / channels
+    let rows = expanded(frames, kernel, stride, pad, extra)
+    let n = chunk_rows(rows, threads)
+    let taps = Vec.filled<f32>(kernel * channels, 0.0)
+    for i in 0..channels {
+        for k in 0..kernel { taps[k * channels + i] = w[i * kernel + k] }
+    }
+    let y = Vec.filled<f32>(rows * channels, 0.0)
+    parallel_rows(mut y, n * channels) { job, mut dst =>
+        for t in 0..dst.len() / channels {
+            if stop.requested() { break }
+            let pos = job * n + t + pad
+            let out = t * channels
+            if bias.len() > 0 {
+                for c in 0..channels { dst[out + c] = bias[c] }
+            }
+            for k in 0..kernel {
+                if pos < k || (pos - k) % stride != 0 { continue }
+                let row = (pos - k) / stride
+                if row >= frames { continue }
+                let src = row * channels
+                let c: u64 = 0
+                while c + 4 <= channels {
+                    store4(madd(load4(x, src + c), load4(taps, k * channels + c),
+                        load4(dst, out + c)), mut dst, out + c)
+                    c += 4
+                }
+                while c < channels {
+                    dst[out + c] += x[src + c] * taps[k * channels + c]
+                    c += 1
+                }
+            }
+        }
+    }
+    y
+}

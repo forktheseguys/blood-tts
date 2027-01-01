@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+/// Loaded once for all utterances. No randomness or text state lives here.
+pub struct Speech {
+    priv lexicon: voice.text.Lexicon
+    priv letters: voice.net.Letters
+    priv vocab: Vocab
+    priv weights: voice.net.SoundSide
+    priv styles: Styles
+    priv network: voice.net.TextSide
+}
+
+// The installer authenticates the revision with SHA-256. At load, catch
+// accidental damage too: most bit flips in weights still give finite f32s.
+priv fn check_file(path: str, crc: u32) needs { std.sys.Fs } fails { ModelError } {
+    let file = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(path)) catch {
+        std.sys.IoError { .. } => fail .Read(path.clone())
+    }
+    defer { let _ = try file.close() }
+    if std.hash.crc32(file.view_of()) != crc { fail .Invalid(path.clone()) }
+}
+
+pub fn Speech.open(folder: str, threads: u64) -> Speech
+    needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
+    // Voices.open verifies config.json and Lexicon.open checks english.lex.
+    check_file("$folder/vocab.json", 0x2501292a)?
+    check_file("$folder/g2p/g2p_bart_en_us/config.json", 0xed9b00d3)?
+    check_file("$folder/g2p/cmu_misaki_us.json", 0xa699e40a)?
+    check_file("$folder/g2p/g2p_bart_en_us/model.safetensors", 0xe7efbf60)?
+    check_file("$folder/voices_en.npz", 0xab927615)?
+    let lexicon = voice.text.Lexicon.open("$folder/english.lex")?
+    let letters = voice.net.Letters.new(Tensors.open("$folder/g2p/g2p_bart_en_us/model.safetensors")?)?
+    let weights = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads)?
+    let (network, sound) = pack_sides(weights, threads)?
+    Speech {
+        lexicon, letters, network
+        weights: move sound
+        vocab: Vocab.open("$folder/vocab.json")?
+        styles: Styles.open("$folder/voices_en.npz")?
+    }
+}
+
+priv fn pack_sides(weights: Tensors, threads: u64) -> (voice.net.TextSide, voice.net.SoundSide)
+    needs { std.tasks.Tasks } fails { ModelError } {
+    if threads <= 1 || std.tasks.Tasks.width() <= 1 {
+        return (voice.net.TextSide.new(weights, threads)?, voice.net.SoundSide.new(weights, threads)?)
+    }
+    let width = threads / 2
+    scope {
+        let text = fork { try voice.net.TextSide.new(weights, width) }
+        let sound = try voice.net.SoundSide.new(weights, threads - width)
+        let network = std.tasks.Task.join_ok(move text)
+        return (network?, sound?)
+    }
+}
+
+pub fn Speech.utterances(m: Speech, sentences: [voice.text.Sentence]) -> Vec<str> needs { std.tasks.Tasks } {
+    let groups = voice.text.Utterances.new()
+    let parts: Vec<str> = []
+    for sentence in sentences {
+        let phones = m.lexicon.phonemes(sentence.words, { word =>
+            m.letters.guess(word)
+        })
+        for piece in move groups.add(phones, sentence.paragraph_end) { parts.push(move piece) }
+    }
+    for piece in move groups.finish() { parts.push(move piece) }
+    parts
+}
+
+pub fn Speech.plan(m: Speech, phones: str, key: str, speed: f32, threads: u64, stop: Stop = Stop.new()) -> Plan
+    needs { std.tasks.Tasks } fails { ModelError } {
+    let ids = m.vocab.ids(phones)
+    let style = m.styles.row(key, ids.len())?
+    m.network.plan(ids, style, speed, threads, stop)?
+}
+
+pub fn Speech.render(m: Speech, plan: Plan, key: str, speed: f32, threads: u64, stop: Stop = Stop.new()) -> Vec<f32>
+    needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
+    stop.check()?
+    let style = m.styles.row(key, plan.durations.len())?
+    let wave = m.weights.render(plan, style, Noise.seeded(2718), threads, stop)?
+    stop.check()?
+    finish_wave(move wave, plan.durations, speed, stop)?
+}
+
+// KittenML leaves one frame of the end token.
+priv fn wave_end(samples: u64, durations: [u64]) -> u64 {
+    samples - (durations[durations.len() - 1] - 1) * 600
+}
+
+priv fn finish_wave(move wave: Vec<f32>, durations: [u64], speed: f32,
+    stop: Stop = Stop.new()) -> Vec<f32> fails { ModelError } {
+    if !speed.is_finite() || speed < 0.5 || speed > 2.0 { fail .Invalid("speed outside 0.5 to 2") }
+    wave.truncate(wave_end(wave.len(), durations))
+    trim_wave(move wave, durations[0], stop)?
+}
+
+priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop) -> Vec<f32> fails { ModelError } {
+    let peak: f32 = 0.0
+    for i in 0..wave.len() {
+        if i % 16384 == 0 { stop.check()? }
+        if !wave[i].is_finite() { fail .Invalid("non-finite sample") }
+        wave[i] = std.num.clamp(wave[i], -1.0, 1.0)
+        peak = std.num.max(peak, wave[i].abs())
+    }
+    // Look back 450 ms (18 duration frames). A single 5 ms block above
+    // -34 dB RMS may be the whole release of a consonant. Keep 20 ms before it.
+    let onset = (std.num.max(first, 18) - 18) * 600
+    let threshold = 120.0 * 0.0003981071705534972 * peak.to_f64() * peak.to_f64()
+    while onset + 120 <= wave.len() {
+        stop.check()?
+        let energy: f64 = 0.0
+        for i in onset..onset + 120 {
+            let x = wave[i].to_f64()
+            energy += x * x
+        }
+        if energy > threshold { break }
+        onset += 120
+    }
+    if onset + 120 > wave.len() { fail .Invalid("silent waveform") }
+    let start = std.num.max(onset, 480) - 480
+    let n = std.num.min(120u64, (wave.len() - start) / 8)
+    for i in 0..n {
+        let gain = i.to_f32() / (n - 1).to_f32()
+        wave[start + i] *= gain
+        wave[wave.len() - 1 - i] *= gain
+    }
+    let keep = wave.len() - start
+    let at: u64 = 0
+    while start != 0 && at < keep {
+        stop.check()?
+        let n = std.num.min(keep - at, 16384u64)
+        wave.copy_within(at, start + at, n)
+        at += n
+    }
+    wave.truncate(keep)
+    wave
+}

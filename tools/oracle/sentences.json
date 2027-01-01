@@ -1,0 +1,80 @@
+[
+  {
+    "text": "Wait!",
+    "phonemes": "wˈAt!",
+    "voice": "eleanor",
+    "speed": 1.3
+  },
+  {
+    "text": "Go on.",
+    "phonemes": "ɡˌO ˌɔn.",
+    "voice": "iris",
+    "speed": 1
+  },
+  {
+    "text": "Why not?",
+    "phonemes": "wˌI nˌɑt?",
+    "voice": "otis",
+    "speed": 0.8
+  },
+  {
+    "text": "Bring tea.",
+    "phonemes": "bɹˈɪŋ tˈi.",
+    "voice": "max",
+    "speed": 1.3
+  },
+  {
+    "text": "Take your time.",
+    "phonemes": "tˈAk jʊɹ tˈIm.",
+    "voice": "eleanor",
+    "speed": 1
+  },
+  {
+    "text": "The glass fell twice.",
+    "phonemes": "ðə ɡlˈæs fˈɛl twˈIs.",
+    "voice": "iris",
+    "speed": 0.8
+  },
+  {
+    "text": "Where is my red hat?",
+    "phonemes": "wˌɛɹ ɪz mI ɹˈɛd hˈæt?",
+    "voice": "otis",
+    "speed": 1.3
+  },
+  {
+    "text": "Someone moved the piano.",
+    "phonemes": "sˈʌmwˌʌn mˈuvd ðə piˈænO.",
+    "voice": "max",
+    "speed": 1
+  },
+  {
+    "text": "Did you hear the owl last night?",
+    "phonemes": "dˈɪd ju hˈɪɹ ði ˈWl lˈæst nˈIt?",
+    "voice": "eleanor",
+    "speed": 0.8
+  },
+  {
+    "text": "Please put the blue bowl by the window.",
+    "phonemes": "plˈiz pˌʊt ðə blˈu bˈOl bI ðə wˈɪndO.",
+    "voice": "iris",
+    "speed": 1.3
+  },
+  {
+    "text": "All day, little drops of water fell into the silver bucket.",
+    "phonemes": "ˈɔl dˈA, lˈɪTᵊl dɹˈɑps ʌv wˈɔTəɹ fˈɛl ˈɪntu ðə sˈɪlvəɹ bˈʌkət.",
+    "voice": "otis",
+    "speed": 1
+  },
+  {
+    "text": "In a few minutes the light will turn green and the last boat will take us to the island.",
+    "phonemes": "ɪn ɐ fjˈu mˈɪnəts ðə lˈIt wɪl tˈɜɹn ɡɹˈin ænd ðə lˈæst bˈOt wɪl tˈAk ˌʌs tə ði ˈIlənd.",
+    "voice": "max",
+    "speed": 0.8
+  },
+  {
+    "text": "At the edge of the quiet town, where the path to the old mill bends around the pond and the blackbirds sing in the reeds, one woman who has spent most of her life drawing maps opens her door, puts a warm coat over her shoulders, and walks down to the little stone bridge to watch the first fishing boats leave the harbor and follow the river out to sea.",
+    "phonemes": "ˌæt ði ˈɛʤ ʌv ðə kwˈIət tˈWn, wˌɛɹ ðə pˈæθ tə ði ˈOld mˈɪl bˈɛndz əɹˈWnd ðə pˈɑnd ænd ðə blˈækbˌɜɹdz sˈɪŋ ɪn ðə ɹˈidz, wˈʌn wˈʊmən hˌu hæz spˈɛnt mˈOst ʌv hɜɹ lˈIf dɹˈYŋ mˈæps ˈOpᵊnz hɜɹ dˈɔɹ, pˌʊts ɐ wˈɔɹm kˈOt ˈOvəɹ hɜɹ ʃˈOldəɹz, ænd wˈɔks dˌWn tə ðə lˈɪTᵊl stˈOn bɹˈɪʤ tə wˈɑʧ ðə fˈɜɹst fˈɪʃɪŋ bˈOts lˈiv ðə hˈɑɹbəɹ ænd fˈɑlO ðə ɹˈɪvəɹ ˈWt tə sˈi.",
+    "voice": "eleanor",
+    "speed": 1.3
+  }
+]

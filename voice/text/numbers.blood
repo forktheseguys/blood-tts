@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn cardinal(n: u64) -> str {
+    if n < 20 {
+        return match n {
+            0 => "zero"
+            1 => "one"
+            2 => "two"
+            3 => "three"
+            4 => "four"
+            5 => "five"
+            6 => "six"
+            7 => "seven"
+            8 => "eight"
+            9 => "nine"
+            10 => "ten"
+            11 => "eleven"
+            12 => "twelve"
+            13 => "thirteen"
+            14 => "fourteen"
+            15 => "fifteen"
+            16 => "sixteen"
+            17 => "seventeen"
+            18 => "eighteen"
+            _ => "nineteen"
+        }
+    }
+    if n < 100 {
+        let tens = match n / 10 {
+            2 => "twenty"
+            3 => "thirty"
+            4 => "forty"
+            5 => "fifty"
+            6 => "sixty"
+            7 => "seventy"
+            8 => "eighty"
+            _ => "ninety"
+        }
+        if n % 10 == 0 { return tens }
+        return "$tens-${cardinal(n % 10)}"
+    }
+    let (scale, word): (u64, str) = if n >= 1000000000000000 { (1000000000000000, "quadrillion") }
+        else if n >= 1000000000000 { (1000000000000, "trillion") }
+        else if n >= 1000000000 { (1000000000, "billion") }
+        else if n >= 1000000 { (1000000, "million") }
+        else if n >= 1000 { (1000, "thousand") }
+        else { (100, "hundred") }
+    let head = "${cardinal(n / scale)} $word"
+    if n % scale == 0 { return head }
+    "$head ${cardinal(n % scale)}"
+}
+
+priv fn ordinal(n: u64) -> str {
+    let base = cardinal(n)
+    let i = base.len()
+    while i > 0 && base.byte(i - 1) != '-' && base.byte(i - 1) != ' ' { i -= 1 }
+    let tail = base[i..]
+    let word = match tail {
+        "one" => "first"
+        "two" => "second"
+        "three" => "third"
+        "five" => "fifth"
+        "eight" => "eighth"
+        "nine" => "ninth"
+        "twelve" => "twelfth"
+        _ if tail.ends_with("y") => "${tail[..tail.len() - 1]}ieth"
+        _ => "${tail}th"
+    }
+    "${base[..i]}$word"
+}
+
+priv fn digit_words(s: str) -> str {
+    let result = ""
+    for i in 0..s.len() {
+        if i != 0 { result.push(" ") }
+        result.push(cardinal(s.byte(i).to_u64() - 48))
+    }
+    result
+}
+
+// Only called with digit runs. Long runs must never reach integer arithmetic.
+priv fn value(s: str) -> u64 { std.num.parse_u64(s) ?? 0 }
+
+priv fn year(n: u64) -> str {
+    if n < 1100 || n > 2099 || (n >= 2000 && n < 2010) { return cardinal(n) }
+    let century = cardinal(n / 100)
+    let rest = n % 100
+    if rest == 0 { return "$century hundred" }
+    if rest < 10 { return "$century oh ${cardinal(rest)}" }
+    "$century ${cardinal(rest)}"
+}
+
+priv fn integer(s: str, prose: bool) -> str {
+    if s.len() > 16 || (s.len() == 16 && value(s) > 1000000000000000) { return digit_words(s) }
+    if prose && s.len() == 4 { return year(value(s)) }
+    cardinal(value(s))
+}
+
+priv fn fraction(a: u64, b: u64) -> str {
+    match (a, b) {
+        (1, 2) => "a half"
+        (1, 3) => "a third"
+        (1, 4) => "a quarter"
+        (1, 8) => "an eighth"
+        (_, 2) => "${cardinal(a)} halves"
+        (_, 4) => "${cardinal(a)} quarters"
+        _ => {
+            let suffix = if a == 1 { "" } else { "s" }
+            "${cardinal(a)} ${ordinal(b)}$suffix"
+        }
+    }
+}
+
+priv fn ordinal_suffix(s: str) -> bool {
+    std.text.ascii_lower_str(s) is "st" | "nd" | "rd" | "th"
+}

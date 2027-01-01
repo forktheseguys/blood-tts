@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// A tile, not a worker, owns its reduction. Pool width and scheduling can
+// change how many tiles a job handles, never the order of the additions.
+priv const TILE_ROWS: u64 = 128
+
+priv struct SnakeTile {
+    priv data: Vec<f32>
+    priv sum: Vec<f64>
+    priv squares: Vec<f64>
+}
+
+priv fn snake_tiles(rows: u64, c: u64) -> Vec<SnakeTile> {
+    let tiles: Vec<SnakeTile> = []
+    let t: u64 = 0
+    while t < rows {
+        let count = std.num.min(rows - t, TILE_ROWS)
+        tiles.push(SnakeTile {
+            data: Vec.filled<f32>(count * c, 0.0)
+            sum: Vec.filled<f64>(c, 0.0)
+            squares: Vec.filled<f64>(c, 0.0)
+        })
+        t += count
+    }
+    tiles
+}
+
+priv fn save_tile(mut tile: SnakeTile, values: [f32], add: bool, stop: voice.Stop) {
+    let c = tile.sum.len()
+    for group in 0..c / 4 {
+        if stop.requested() { return }
+        let sum: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+        let squares: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+        for row in 0..values.len() / c {
+            let at = row * c + group * 4
+            let x = load4(values, at)
+            if add { x += load4(tile.data, at) }
+            store4(x, mut tile.data, at)
+            for k in 0..4 {
+                let a = std.simd.f32x4.lane(x, k).to_f64()
+                sum[k] += a
+                squares[k] += a * a
+            }
+        }
+        for k in 0..4 {
+            tile.sum[group * 4 + k] = sum[k]
+            tile.squares[group * 4 + k] = squares[k]
+        }
+    }
+}
+
+// Combine the previous layer's partial moments once. Keep the low part
+// of the mean and clamp cancellation in the variance of a flat channel.
+priv fn snake_stats(src: [SnakeTile], rows: u64, c: u64, stop: voice.Stop) -> Vec<f32> {
+    let sum = Vec.filled<f64>(c, 0.0)
+    let squares = Vec.filled<f64>(c, 0.0)
+    for tile in src {
+        if stop.requested() { break }
+        for i in 0..c {
+            sum[i] += tile.sum[i]
+            squares[i] += tile.squares[i]
+        }
+    }
+    let params = Vec.filled<f32>(3 * c, 0.0)
+    for i in 0..c {
+        let mean = sum[i] / rows.to_f64()
+        let var = std.num.max(0.0, squares[i] - mean * sum[i])
+        let s = finish_stats(mean, var, rows, 0.00001)
+        params[i] = s.hi
+        params[c + i] = s.lo
+        params[2 * c + i] = s.inv
+    }
+    params
+}
+
+// These coefficients are constant for an entire layer. Keep each group
+// together instead of indexing eight different slices for every row.
+priv struct SnakeGroup {
+    priv hi: simd<f32, 4>
+    priv lo: simd<f32, 4>
+    priv inv: simd<f32, 4>
+    priv scale: simd<f32, 4>
+    priv bias: simd<f32, 4>
+    priv gain: simd<f32, 4>
+    priv offset: simd<f32, 4>
+    priv alpha: simd<f32, 4>
+}
+
+// A job normalizes just its rows and the convolution's left and right
+// margins. Missing margins at utterance boundaries remain zero padding.
+priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], style: [f32],
+    rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop)
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let c = layer.filter.inputs
+    let stats = snake_stats(src, rows, c, stop)
+    let params = layer.norm.fc.linear(style, 1, stop)
+    let groups = Vec.with_capacity<SnakeGroup>(c / 4)
+    for g in 0..c / 4 {
+        let i = g * 4
+        groups.push(SnakeGroup {
+            hi: load4(stats, i), lo: load4(stats, c + i), inv: load4(stats, 2 * c + i)
+            scale: load4(layer.norm.scale, i), bias: load4(layer.norm.bias, i)
+            gain: splat(1.0) + load4(params, i), offset: load4(params, c + i)
+            alpha: load4(layer.alpha, i)
+        })
+    }
+    let pad = (layer.filter.kernel / 2) * dilation
+    let win = Window { stride: 1, pad, dilation, reverse: false }
+    let n = work_rows(dst.len(), threads)
+    std.tasks.par_for_chunks_mut(mut dst, n) { job, mut batch =>
+        let z = Vec.filled<f32>((TILE_ROWS + 2 * pad) * c, 0.0)
+        let y = Vec.filled<f32>(TILE_ROWS * c, 0.0)
+        for b in 0..batch.len() {
+            let start = (job * n + b) * TILE_ROWS
+            let count = batch[b].data.len()
+            let lo = std.num.max(start, pad) - pad
+            let hi = std.num.min(start + TILE_ROWS + pad, rows)
+            for t in lo..hi {
+                if stop.requested() { return }
+                let tile = src[t / TILE_ROWS].data.view_of()
+                let offset = (t % TILE_ROWS) * c
+                for g in 0..groups.len() {
+                    let p = groups[g]
+                    let x = load4(tile, offset + g * 4)
+                    let v = ((x - p.hi) - p.lo) * p.inv
+                    v = madd(v, p.scale, p.bias)
+                    v = p.gain * v + p.offset
+                    let sine = sin4(v * p.alpha)
+                    store4(v + (sine * sine) / p.alpha, mut z, (t - lo) * c + g * 4)
+                }
+            }
+            evaluate_rows(layer.filter, z.view_of()[..(hi - lo) * c], win, start - lo,
+                mut y[..count], stop)
+            save_tile(mut batch[b], y.view_of()[..count], add, stop)
+        }
+    }
+    stop.check()?
+}
+
+// Alternate two tile sets. The second layer of each pair adds to its own
+// destination, which still holds the unmodified residual from the first.
+priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
+    stop: voice.Stop, mut a: [SnakeTile], mut b: [SnakeTile])
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let c = layers[0].filter.inputs
+    let rows = x.len() / c
+    let n = work_rows(a.len(), threads)
+    std.tasks.par_for_chunks_mut(mut a, n) { job, mut batch =>
+        for j in 0..batch.len() {
+            let start = (job * n + j) * TILE_ROWS * c
+            let end = start + batch[j].data.len()
+            save_tile(mut batch[j], x[start..end], false, stop)
+        }
+    }
+    for j in 0..3 {
+        snake_layer(layers[2 * j], a, mut b, style, rows, 1 + 2 * j, false, threads, stop)?
+        snake_layer(layers[2 * j + 1], b, mut a, style, rows, 1, true, threads, stop)?
+    }
+}

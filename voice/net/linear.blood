@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+/// Pack once per layer. Consecutive groups of 16 outputs share one
+/// input value. The final group is zero extended, not the result rows.
+pub struct Filter {
+    pub inputs: u64
+    pub outputs: u64
+    pub kernel: u64
+    priv data: Vec<f32>
+    priv bias: Vec<f32>
+}
+
+priv fn storage(w: [f32], b: [f32], inputs: u64, kernel: u64) -> Filter {
+    let outputs = w.len() / (inputs * kernel)
+    let padded = (outputs + 15) / 16 * 16
+    let data = Vec.filled<f32>(padded * inputs * kernel, 0.0)
+    let bias = Vec.filled<f32>(padded, 0.0)
+    if b.len() > 0 { for o in 0..outputs { bias[o] = b[o] } }
+    Filter { inputs, outputs, kernel, data, bias }
+}
+
+// A job starts at an output group boundary; all its stores are local.
+// Traverse the destination sequentially within each set of sixteen rows.
+@overflow(wrap)
+priv fn pack_groups(w: [f32], inputs: u64, outputs: u64, kernel: u64, reverse: bool,
+    first: u64, mut dst: [f32]) {
+    let width = inputs * kernel
+    let at: u64 = 0
+    for group in 0..dst.len() / (16 * width) {
+        let base = first + group * 16
+        let lanes = std.num.min(16u64, outputs - base)
+        for k in 0..kernel {
+            for i in 0..inputs {
+                let offset = if reverse { (i * outputs + base) * kernel + k } else { base * width + i * kernel + k }
+                let stride = if reverse { kernel } else { width }
+                for j in 0..lanes { dst[at + j] = w[offset + j * stride] }
+                at += 16
+            }
+        }
+    }
+}
+
+priv fn prepare(w: [f32], b: [f32], inputs: u64, kernel: u64, threads: u64) -> Filter needs { std.tasks.Tasks } {
+    let f = storage(w, b, inputs, kernel)
+    let outputs = f.outputs
+    let groups = (outputs + 15) / 16
+    let n = if w.len() < 65536 { groups } else { work_rows(groups, threads) }
+    parallel_rows(mut f.data, n * 16 * inputs * kernel) { job, mut dst =>
+        pack_groups(w, inputs, outputs, kernel, false, job * n * 16, mut dst)
+    }
+    f
+}
+
+/// Weight [out,in,kernel]; pass kernel=1 for a linear. Empty bias means zero.
+pub fn Filter.new(w: [f32], b: [f32], inputs: u64, kernel: u64) -> Filter {
+    let f = storage(w, b, inputs, kernel)
+    pack_groups(w, inputs, f.outputs, kernel, false, 0, mut f.data)
+    f
+}
+
+/// Weight [in,out,kernel].
+pub fn Filter.transposed(w: [f32], b: [f32], inputs: u64, kernel: u64) -> Filter {
+    let f = storage(w, b, inputs, kernel)
+    pack_groups(w, inputs, f.outputs, kernel, true, 0, mut f.data)
+    f
+}
+
+pub fn Filter.linear(f: Filter, x: [f32], threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    f.conv(x, 1, 0, 1, threads, stop)
+}

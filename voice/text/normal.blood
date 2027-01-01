@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+/// American English words, retaining punctuation for the phonemizer.
+pub fn normalize(text: str) -> str {
+    let out = ""
+    for sentence in move sentences(text) {
+        if !out.is_empty() { out.push(" ") }
+        out.push(sentence.words)
+    }
+    out
+}
+
+priv fn render(t: [Token]) -> str {
+    let out = ""
+    let i: u64 = 0
+    let tight = false
+    let speech = false
+    while i < t.len() {
+        let (word, end) = read_token(t, i)
+        if !word.is_empty() {
+            let quote = word is "\"" | "'"
+            let close = word is "." | "," | "?" | "!" | ";" | ":" | "…" | ")"
+            let left = adjacent(t, i) && (quote || word == "-")
+            if !out.is_empty() && !tight && !left && !close { out.push(" ") }
+            tight = word == "(" || ((quote || word == "-") && adjacent(t, end) && tok(t, end) != "=")
+            out.push(word)
+            if alphabetic(word) { speech = true }
+        }
+        i = end
+    }
+    if speech { out } else { "" }
+}

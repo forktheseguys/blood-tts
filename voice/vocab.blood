@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+pub struct Vocab { priv symbols: Map<u32, u64> }
+
+pub fn Vocab.open(path: str) -> Vocab needs { std.sys.Fs } fails { ModelError } {
+    let raw = read_file(path)?
+    let entries = std.json.decode_bytes<Map<str, u64>>(raw) catch {
+        std.json.Bad { .. } => fail .Invalid("vocabulary")
+    }
+    let symbols: Map<u32, u64> = []
+    for symbol in entries.keys_view() {
+        let id = entries.lookup(symbol) ?? 0
+        if id == 0 || id >= 178 || symbol.is_empty() { fail .Invalid("token") }
+        let count: u64 = 0
+        for cp: u32 in symbol.chars() {
+            symbols.insert(cp, id)
+            count += 1
+        }
+        if count != 1 { fail .Invalid("phoneme") }
+    }
+    if !symbols.contains(',') { fail .Invalid("missing comma") }
+    Vocab { symbols }
+}
+
+pub fn Vocab.ids(v: Vocab, phonemes: str) -> Vec<u64> {
+    let result: Vec<u64> = [0]
+    for cp: u32 in phonemes.chars() {
+        let symbol: u32 = if cp == '(' || cp == ')' { ',' } else { cp }
+        if v.symbols.lookup(symbol) is .Some(id) { result.push(id) }
+    }
+    result.push(10)
+    result.push(0)
+    result
+}

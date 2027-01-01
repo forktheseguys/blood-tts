@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+@derive(std.Json)
+priv struct SentenceCase {
+    text: str
+    key: str
+    speed: f32
+    phones: str
+    durations: Vec<u64>
+}
+
+priv fn speech_files() -> std.r#test.TempDir
+    needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.sys.Env.var_non_empty("BLOOD_TTS_TEST_WORK") ?? "${lab_dir()}/work/first-sentence"
+    std.sys.Fs.make_dir_all(root)?
+    let tmp = std.r#test.TempDir.new_in(root, "speech")?
+    errdefer tmp.close_quiet()
+    for name in ["voices_en.npz", "vocab.json", "g2p", "kitten_tts_2_nano_en.safetensors"] {
+        std.sys.Fs.symlink(std.sys.Fs.resolve("${model_dir()}/$name")?, "${tmp.path()}/$name")?
+    }
+    std.sys.Fs.symlink(std.sys.Fs.resolve("data/english.lex")?, "${tmp.path()}/english.lex")?
+    tmp
+}
+
+test "first sentence: real English frontend and PyTorch token durations" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let raw = std.sys.Fs.read("tests/first-sentence.json")?
+        let cases = std.json.decode_bytes<Vec<SentenceCase>>(raw)?
+        assert cases.len() == 20
+        let wrong: u64 = 0
+        for index in 0..cases.len() {
+            let row = cases[index]
+            let u = m.utterances(voice.text.sentences(row.text))
+            assert u.len() == 1
+            let plan = m.plan(u[0], row.key, row.speed, 8)?
+            if index == 0 {
+                // Compare interior samples to the full decoder independently
+                // of the render path. No gain, seed or time shift is allowed.
+                let n = row.durations.len()
+                let style = m.styles.row(row.key, n)?
+                let full = m.weights.render(plan, style, Noise.seeded(2718), 1)?
+                let audio = m.render(plan, row.key, row.speed, 8)?
+                let end = full.len() - 600 * (row.durations[n - 1] - 1)
+                assert audio.len() > 240 && audio.len() <= end
+                for i in 120..audio.len() - 120 {
+                    assert audio[i] == full[end - audio.len() + i]
+                }
+            }
+            if u[0] != row.phones {
+                std.sys.Stdio.eprintln("${row.text}: ${u[0]} instead of ${row.phones}")
+                wrong += 1
+            } else if !std.slice.eq(plan.durations.view_of(), row.durations.view_of()) {
+                std.sys.Stdio.eprintln("${row.text}: wrong durations")
+                wrong += 1
+            }
+        }
+        let rows = std.sys.Fs.read_text("tests/readings.tsv")?.lines()
+        assert rows.len() >= 200
+        for line in rows {
+            let fields = line.split("\t")
+            let parts = m.utterances(voice.text.sentences(fields[0]))
+            assert parts.is_empty() == fields[1].is_empty()
+            for phones in parts {
+                let n = std.text.char_count(phones)
+                assert n > 0 && n <= 350 && m.vocab.ids(phones).len() == n + 3
+            }
+        }
+        assert wrong == 0
+        std.sys.Stdio.eprintln("KittenML: ${cases.len()} exact phonemes and duration vectors; ${rows.len()} readings through G2P.")
+    }
+}
+
+// Derive the cut independently from the full decoder output, before fades.
+// Compare the removed blocks on the original 5 ms grid, not a shifted one.
+priv fn check_opening(text: str)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks }
+    fails { std.sys.IoError, ModelError, BadNoise } {
+    let tmp = speech_files()?
+    defer tmp.close_quiet()
+    // The test runner already runs the sentences concurrently.
+    let m = Speech.open(tmp.path(), 1)?
+    let voices = Voices.open("${model_dir()}/config.json")?
+    assert voices.items.len() == 10
+    let pauses = ""
+    let wrong: u64 = 0
+    let u = m.utterances(voice.text.sentences(text))
+    assert u.len() == 1
+    for speaker in voices.items {
+        for speed in [0.5f32, 1.0, 1.6] {
+            let plan = m.plan(u[0], speaker.key, speed, 1)?
+            let d = plan.durations.view_of()
+            let style = m.styles.row(speaker.key, d.len())?
+            let full = m.weights.render(plan, style, Noise.seeded(2718), 1)?
+            let audio = finish_wave(full.clone(), d, speed)?
+            let end = full.len() - (d[d.len() - 1] - 1) * 600
+            let cut = end - audio.len()
+            let peak: f64 = 0.0
+            for i in 0..end { peak = std.num.max(peak, full[i].to_f64().abs()) }
+            let first = end
+            for at in 0..end / 120 {
+                if at * 120 + 10800 < d[0] * 600 { continue }
+                let sum: f64 = 0.0
+                for i in at * 120..at * 120 + 120 {
+                    let x = full[i].to_f64()
+                    sum += x * x
+                }
+                if (sum / 120.0).sqrt() > peak * 0.0199526231496888 {
+                    first = at * 120
+                    break
+                }
+            }
+            assert first < end
+            let expected: u64 = if first < 480 { 0 } else { first - 480 }
+            if cut != expected {
+                std.sys.Stdio.eprintln("${speaker.key} $speed $text cut $cut, expected $expected, first -34 dB block $first")
+                wrong += 1
+                continue
+            }
+            // Check the actual attack, not just the length of the result.
+            for i in first..first + 120 { assert audio[i - cut] == full[i] }
+            let clear = false
+            let blocks = audio.len() / 120
+            let pause = blocks
+            for i in 0..blocks {
+                let sum: f64 = 0.0
+                for j in i * 120..i * 120 + 120 { sum += audio[j].to_f64() * audio[j].to_f64() }
+                let loud = sum > 0.12 * peak * peak
+                if clear && loud { pause = i - 1; break }
+                clear = loud
+            }
+            assert pause < blocks
+            pauses.push(" ${pause * 5}")
+        }
+    }
+    assert wrong == 0
+    std.sys.Stdio.eprintln("Opening trim: $text pauses (ms):$pauses")
+}
+
+test "opening trim: hello" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Hello there.")? }
+}
+test "opening trim: k" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Quietly he left the room.")? }
+}
+test "opening trim: t" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Twelve.")? }
+}
+test "opening trim: s" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Six.")? }
+}
+test "opening trim: th" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Those are mine.")? }
+}
+test "opening trim: z" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Zip it.")? }
+}
+test "opening trim: n" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("No.")? }
+}
+test "opening trim: f" {
+    provide { std.sys.Host, std.tasks.PoolTasks } { check_opening("Four men fixed the fence.")? }
+}
+
+test "first sentence: search from 450 ms before the start token ends, with the full lead-in" {
+    // For 22 frames search from sample 2400; ignore a burst just before it.
+    let x = Vec.filled<f32>(18000, 0.001)
+    for i in 2280..2400 { x[i] = 0.2 }
+    for i in 2400..2520 { x[i] = 0.02 }
+    for i in 9000..18000 { x[i] = 1.0 }
+    let y = finish_wave(x.clone(), [22, 7, 1], 0.5)?
+    assert y.len() == 18000 - 1920 && y[480] == 0.02
+    let z = finish_wave(move x, [18, 11, 1], 1.6)?
+    assert z.len() == 18000 - 1800 && z[480] == 0.2
+}
+
+test "first sentence: keep a single isolated block above -34 dB, not subthreshold noise" {
+    let x = Vec.filled<f32>(8400, 0.0199)
+    for i in 1800..1920 { x[i] = 0.02 }
+    for i in 6600..8400 { x[i] = -1.0 }
+    let y = finish_wave(x.clone(), [6, 7, 1], 1.0)?
+    assert y.len() == 8400 - 1320 && y[480] == 0.02
+    x[250] = 0.5
+    let early = finish_wave(move x, [6, 7, 1], 2.0)?
+    assert early.len() == 8400 && early[250] == 0.5
+}
+
+test "first sentence: retain one end frame and 20 ms before onset with 5 ms fades" {
+    let input = Vec.filled<f32>(3600, 0.001)
+    input[1000] = 2.0
+    for i in 2000..3600 { input[i] = -0.5 }
+    let y = finish_wave(move input, [1, 3], 1.0)?
+    assert y.len() == 3600 - 1200 - 480 && y[520] == 1.0
+    for i in 0..120 {
+        let gain = i.to_f32() / 119.0
+        assert (y[i] - 0.001 * gain).abs() < 0.0000001
+        assert (y[y.len() - 1 - i] + 0.5 * gain).abs() < 0.0000001
+    }
+    assert y[120] == 0.001 && y[y.len() - 121] == -0.5
+}

@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+/// Token-major input to the sound network. Durations are in 600-sample frames.
+pub struct Plan {
+    pub durations: Vec<u64>
+    pub prosody: Vec<f32>
+    pub text: Vec<f32>
+}
+
+pub fn Plan.new(tokens: u64) -> Plan {
+    Plan {
+        durations: Vec.filled(tokens, 0)
+        prosody: Vec.filled(tokens * 384, 0.0)
+        text: Vec.filled(tokens * 256, 0.0)
+    }
+}

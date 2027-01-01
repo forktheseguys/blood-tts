@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+/// Reader for KittenML's stored, single-disk archive (not a general ZIP decoder).
+pub struct Styles { priv tables: Map<str, Vec<f32>> }
+
+priv fn word(b: [u8], at: u64) -> u64 { std.bytes.load_u16_le(b, at).to_u64() }
+priv fn dword(b: [u8], at: u64) -> u64 { std.bytes.load_u32_le(b, at).to_u64() }
+
+pub fn Styles.open(path: str) -> Styles needs { std.sys.Fs } fails { ModelError } {
+    let file = read_file(path)?
+    let b = file.view_of()
+    if b.len() < 22 { fail .Invalid("truncated voice archive") }
+    let end = b.len() - 22
+    if dword(b, end) != 0x06054b50 || dword(b, end + 4) != 0 ||
+        word(b, end + 8) != 10 || word(b, end + 10) != 10 || word(b, end + 20) != 0 {
+        fail .Invalid("voice archive directory")
+    }
+    let directory = dword(b, end + 16)
+    if directory + dword(b, end + 12) != end { fail .Invalid("directory size") }
+
+    let tables: Map<str, Vec<f32>> = []
+    let local: u64 = 0
+    let pos = directory
+    for _ in 0..10 {
+        if pos + 46 > end || dword(b, pos) != 0x02014b50 || word(b, pos + 34) != 0 ||
+            local + 30 > directory || dword(b, local) != 0x04034b50 || dword(b, pos + 42) != local {
+            fail .Invalid("voice entry header")
+        }
+        // Reject compression, encryption and data descriptors in both headers.
+        if dword(b, pos + 8) != 0 || dword(b, local + 6) != 0 {
+            fail .Invalid("expected a stored voice array")
+        }
+        let size = dword(b, pos + 24)
+        let crc = dword(b, pos + 16)
+        let n = word(b, pos + 28)
+        let start = local + 30 + n + word(b, local + 28)
+        let next = pos + 46 + n + word(b, pos + 30) + word(b, pos + 32)
+        if next > end || start + size > directory || n != word(b, local + 26) ||
+            size != dword(b, pos + 20) || crc != dword(b, local + 14) {
+            fail .Invalid("voice entry bounds")
+        }
+        if dword(b, local + 18) != size || dword(b, local + 22) != size {
+            // NumPy can also put both local sizes in a ZIP64 extra field.
+            let extra = local + 30 + n
+            if dword(b, local + 18) != 0xffffffff || dword(b, local + 22) != 0xffffffff ||
+                extra + 20 > start || dword(b, extra) != 0x00100001 ||
+                std.bytes.load_u64_le(b, extra + 4) != size || std.bytes.load_u64_le(b, extra + 12) != size {
+                fail .Invalid("voice entry size")
+            }
+        }
+        let name = b[pos + 46..pos + 46 + n]
+        if n <= 4 || !std.bytes.eq(name[n - 4..], ".npy") ||
+            !std.bytes.eq(name, b[local + 30..local + 30 + n]) {
+            fail .Invalid("voice array name")
+        }
+        let key = std.text.from_utf8_slice(name[..n - 4]) catch {
+            std.Malformed { .. } => fail .Invalid("voice key")
+        }
+        let entry = b[start..start + size]
+        if tables.contains(key) || std.hash.crc32(entry).to_u64() != crc {
+            fail .Invalid("duplicate or damaged voice table")
+        }
+        tables.insert(move key, style_values(entry)?)
+        local = start + size
+        pos = next
+    }
+    if local != directory || pos != end { fail .Invalid("trailing archive data") }
+    Styles { tables }
+}
+
+priv fn style_values(entry: [u8]) -> Vec<f32> fails { ModelError } {
+    if entry.len() < 10 || entry[0] != 0x93 || !std.bytes.eq(entry[1..6], "NUMPY") ||
+        word(entry, 6) != 1 { fail .Invalid("NumPy header") }
+    let start = 10 + word(entry, 8)
+    if start + 510 * 256 * 4 != entry.len() { fail .Invalid("style table length") }
+    let header = std.text.from_utf8_slice(entry[10..start]) catch {
+        std.Malformed { .. } => fail .Invalid("NumPy metadata")
+    }
+    if header.trim() != "{'descr': '<f4', 'fortran_order': False, 'shape': (510, 256), }" {
+        fail .Invalid("expected a 510 by 256 float32 style table")
+    }
+    floats(entry[start..])?
+}
+
+pub fn Styles.row(styles: Styles, key: str, tokens: u64) -> [f32] fails { ModelError } {
+    if tokens == 0 { fail .Invalid("empty token sequence") }
+    let .Some(table) = styles.tables.get_view(key) else { fail .UnknownVoice(key.clone()) }
+    let at = std.num.min(tokens - 1, 509) * 256
+    table.view_of()[at..at + 256]
+}

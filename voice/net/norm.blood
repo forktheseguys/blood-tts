@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Accumulate statistics in f64. Keep the low part of the mean: casting
+// it back to a single float before centering loses small variations.
+@derive(Copy)
+priv struct Stats {
+    priv hi: f32
+    priv lo: f32
+    priv inv: f32
+}
+
+priv fn stats(x: [f32], base: u64, step: u64, count: u64, eps: f32, stop: voice.Stop) -> Stats {
+    let mean: f64 = 0.0
+    for i in 0..count {
+        if i % 4096 == 0 && stop.requested() { break }
+        mean += x[base + i * step].to_f64()
+    }
+    mean /= count.to_f64()
+    let var: f64 = 0.0
+    for i in 0..count {
+        if i % 4096 == 0 && stop.requested() { break }
+        let v = x[base + i * step].to_f64() - mean
+        var += v * v
+    }
+    finish_stats(mean, var, count, eps)
+}
+
+priv fn finish_stats(mean: f64, var: f64, count: u64, eps: f32) -> Stats {
+    let hi = mean.to_f32()
+    let lo = (mean - hi.to_f64()).to_f32()
+    let inv = (1.0 / (var / count.to_f64() + eps.to_f64()).sqrt()).to_f32()
+    Stats { hi, lo, inv }
+}
+
+// Read four neighbouring channels per cache line. Keep four independent
+// f64 sums, in the same time order and with the same poll budget as stats.
+priv fn adjacent(x: [f32], base: u64, step: u64, count: u64, eps: f32, stop: voice.Stop, mut dst: [f32]) {
+    let mean: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    let var: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    for i in 0..count {
+        if i % 1024 == 0 && stop.requested() { return }
+        let values = load4(x, base + i * step)
+        for c in 0..4 { mean[c] += std.simd.f32x4.lane(values, c).to_f64() }
+    }
+    for c in 0..4 { mean[c] /= count.to_f64() }
+    for i in 0..count {
+        if i % 1024 == 0 && stop.requested() { return }
+        let samples = load4(x, base + i * step)
+        for c in 0..4 {
+            let z = std.simd.f32x4.lane(samples, c).to_f64() - mean[c]
+            var[c] += z * z
+        }
+    }
+    for c in 0..4 {
+        let s = finish_stats(mean[c], var[c], count, eps)
+        dst[c * 3] = s.hi
+        dst[c * 3 + 1] = s.lo
+        dst[c * 3 + 2] = s.inv
+    }
+}
+
+priv fn normalize_into(x: [f32], channels: u64, scale: [f32], bias: [f32], eps: f32,
+    threads: u64, instance: bool, stop: voice.Stop, params: [f32], alpha: [f32], mut y: Vec<f32>)
+    needs { std.tasks.Tasks } {
+    let rows = x.len() / channels
+    if rows == 0 { return }
+    let hi: Vec<f32> = []
+    let lo: Vec<f32> = []
+    let inv: Vec<f32> = []
+    if instance {
+        // Split across channels, never time. Each mean and variance sees
+        // exactly the same samples in exactly the same order on every core.
+        let groups = Vec.filled<f32>(channels * 3, 0.0)
+        let size = (work_rows(channels, threads) + 3) / 4 * 4
+        parallel_rows(mut groups, size * 3) { job, mut dst =>
+            let full = dst.len() / 12
+            for g in 0..full {
+                if stop.requested() { break }
+                adjacent(x, job * size + g * 4, channels, rows, eps, stop, mut dst[g * 12..g * 12 + 12])
+            }
+            for i in full * 4..dst.len() / 3 {
+                if stop.requested() { break }
+                let s = stats(x, job * size + i, channels, rows, eps, stop)
+                dst[i * 3] = s.hi
+                dst[i * 3 + 1] = s.lo
+                dst[i * 3 + 2] = s.inv
+            }
+        }
+        for c in 0..channels {
+            hi.push(groups[c * 3])
+            lo.push(groups[c * 3 + 1])
+            inv.push(groups[c * 3 + 2])
+        }
+    }
+    let n = work_rows(rows, threads)
+    parallel_rows(mut y, n * channels) { job, mut dst =>
+        for t in 0..dst.len() / channels {
+            if stop.requested() { break }
+            let src = (job * n + t) * channels
+            let out = t * channels
+            let s = if instance { Stats { hi: 0.0, lo: 0.0, inv: 0.0 } }
+                else { stats(x, src, 1, channels, eps, stop) }
+            let c: u64 = 0
+            while c + 4 <= channels {
+                let a = if instance { load4(hi, c) } else { splat(s.hi) }
+                let b = if instance { load4(lo, c) } else { splat(s.lo) }
+                let r = if instance { load4(inv, c) } else { splat(s.inv) }
+                let v = ((load4(x, src + c) - a) - b) * r
+                if scale.len() > 0 { v = madd(v, load4(scale, c), load4(bias, c)) }
+                // Keep style's multiply and add separate, as in the scalar
+                // decoder. Snake channels are always multiples of four.
+                if params.len() > 0 {
+                    v = (splat(1.0) + load4(params, c)) * v + load4(params, channels + c)
+                    if alpha.len() > 0 {
+                        let gain = load4(alpha, c)
+                        let sine = sin4(v * gain)
+                        v = v + (sine * sine) / gain
+                    } else { v = std.simd.f32x4.select(v < splat(0.0), v * splat(0.2), v) }
+                }
+                store4(v, mut dst, out + c)
+                c += 4
+            }
+            while c < channels {
+                let a = if instance { hi[c] } else { s.hi }
+                let b = if instance { lo[c] } else { s.lo }
+                let r = if instance { inv[c] } else { s.inv }
+                let v = ((x[src + c] - a) - b) * r
+                if scale.len() > 0 { v = v * scale[c] + bias[c] }
+                if params.len() > 0 {
+                    v = (1.0 + params[c]) * v + params[channels + c]
+                    if v < 0.0 { v *= 0.2 }
+                }
+                dst[out + c] = v
+                c += 1
+            }
+        }
+    }
+}
+
+/// Channel-wise statistics over all time. Empty scale and bias omit the affine.
+pub fn instance_norm(x: [f32], channels: u64, scale: [f32], bias: [f32], eps: f32,
+    threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32> needs { std.tasks.Tasks } {
+    let y = Vec.filled<f32>(x.len(), 0.0)
+    normalize_into(x, channels, scale, bias, eps, threads, true, stop, [], [], mut y)
+    y
+}
+
+/// Per-frame statistics over channels. Empty scale and bias omit the affine.
+pub fn layer_norm(x: [f32], channels: u64, scale: [f32], bias: [f32], eps: f32,
+    threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32> needs { std.tasks.Tasks } {
+    let y = Vec.filled<f32>(x.len(), 0.0)
+    normalize_into(x, channels, scale, bias, eps, threads, false, stop, [], [], mut y)
+    y
+}

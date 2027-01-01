@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "compare all normalized sentences with KittenML word for word" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        let corpus = std.sys.Fs.read_text("tests/phonemes.tsv")?
+        let rows = corpus.lines()
+        assert rows.len() >= 300
+        let actual = ""
+        let total: u64 = 0
+        let right: u64 = 0
+        for row in rows {
+            let fields = row.split("\t")
+            assert fields.len() == 2
+            let result = spoken(lex, fields[0])
+            actual.push("$result\n")
+            let expected = fields[1].split(" ")
+            let got = result.split(" ")
+            assert expected.len() == got.len()
+            for i in 0..got.len() {
+                total += 1
+                if expected[i] == got[i] { right += 1 }
+            }
+        }
+        if std.sys.Env.var_non_empty("BLOOD_TTS_LEX_RESULTS") is .Some(path) {
+            std.sys.write_text(path, actual)?
+        }
+        std.sys.Stdio.eprintln("KittenML agreement: $right/$total words")
+        assert right * 100 >= 98 * total
+    }
+}
+
+test "choose readings from the surrounding words" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        let cases = std.sys.Fs.read_text("tests/heteronyms.tsv")?
+        let rows = cases.lines()
+        assert rows.len() >= 60
+        let right: u64 = 0
+        for row in rows {
+            let fields = row.split("\t")
+            assert fields.len() == 3
+            let input = lex_parts(lex, fields[0])
+            let got = spoken(lex, fields[0]).replace(".", "").replace("?", "").replace(",", "").replace("!", "").split(" ")
+            let found = false
+            let column: u64 = 0
+            for i in 0..input.len() {
+                if input[i].space { column += 1 }
+                if input[i].key == fields[1] {
+                    assert !found && column < got.len()
+                    found = true
+                    if got[column] == fields[2] { right += 1 }
+                    else { std.sys.Stdio.eprintln("$row gave ${got[column]}") }
+                }
+            }
+            assert found
+        }
+        std.sys.Stdio.eprintln("Judged readings: $right/${rows.len()}")
+        assert right >= 54 && right == rows.len()
+    }
+}
+
+test "pronounce the target at its position, including repeated words" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        let rows = std.sys.Fs.read_text("tests/pronunciations.tsv")?.lines()
+        let wrong: u64 = 0
+        for row in rows {
+            let fields = row.split("\t")
+            assert fields.len() == 3
+            let index = std.num.parse_u64(fields[1])?
+            let got = spoken(lex, fields[0]).split(" ")
+            assert index > 0 && index <= got.len()
+            if got[index - 1] != fields[2] {
+                std.sys.Stdio.eprintln("$row gave ${got[index - 1]}")
+                wrong += 1
+            }
+        }
+        assert !rows.is_empty() && wrong == 0
+        std.sys.Stdio.eprintln("Pronunciation contrasts: ${rows.len()}")
+    }
+}

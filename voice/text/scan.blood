@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+// A run of letters, a run of digits, or one symbol. Gap refers to the
+// whitespace on the left. Keep incomplete runs across calls to feed.
+priv struct Token { raw: str, gap: bool }
+
+priv fn tok(t: [Token], i: u64) -> str {
+    if i < t.len() { return t[i].raw.clone() }
+    ""
+}
+
+priv fn adjacent(t: [Token], i: u64) -> bool { i < t.len() && !t[i].gap }
+priv fn numeric(s: str) -> bool { !s.is_empty() && std.text.is_ascii_digit(s.byte(0)) }
+priv fn alphabetic(s: str) -> bool { !s.is_empty() && std.text.is_ascii_alpha(s.byte(0)) }
+priv fn capital(s: str) -> bool { !s.is_empty() && std.text.is_ascii_upper(s.byte(0)) }
+
+// The label to the left of a value may itself end in a period (Apt. 4B).
+priv fn preceding_label(t: [Token], i: u64) -> str {
+    if i == 0 { return "" }
+    let j = if i >= 2 && tok(t, i - 1) == "." { i - 2 } else { i - 1 }
+    std.text.ascii_lower_str(tok(t, j))
+}
+
+priv fn next_token(mut t: Vec<Token>, move raw: str, gap: bool) {
+    let n = t.len()
+    if !gap && n != 0 {
+        let last = t[n - 1].raw
+        if (alphabetic(raw) && alphabetic(last)) || (numeric(raw) && numeric(last)) {
+            t[n - 1].raw.push(raw)
+            return
+        }
+    }
+    t.push(Token { raw, gap })
+}

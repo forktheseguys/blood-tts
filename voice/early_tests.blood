@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+priv fn forecast() -> str {
+    "Before you leave the house this morning, please check the weather and take a raincoat if the clouds look dark."
+}
+
+test "early: first chunk precedes the full waveform and 30 ms mix" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let key = Voices.open("${model_dir()}/config.json")?.items[0].key
+        let s = Session.new(8)
+        defer s.close()
+        s.start(key, 1.0)?
+        s.feed(forecast())
+        s.finish()
+        let first = s.pull(m)?
+        assert first.len() == 4800
+        let buffered = s.state.with { mut t => t.wave.len() }
+        assert buffered < 120000
+        let hold = s.state.with { mut t =>
+            if t.pending is .Some(rest) { return rest.overlap.clone() }
+            Vec.filled<f32>(0, 0.0)
+        }
+        assert hold.len() == 720
+        let parts = m.utterances(voice.text.sentences(forecast()))
+        let plan = m.plan(parts[0], key, 1.0, 8)?
+        let exact = m.render(plan, key, 1.0, 8)?
+        let mixed = std.bytes.Bytes.new()
+        for i in 0..720 {
+            let gain = i.to_f32() / 719.0
+            append_pcm(mut mixed, [hold[i] * (1.0 - gain) + exact[buffered + i] * gain])
+        }
+        let total: u64 = 2400
+        let checked = false
+        while true {
+            let chunk = s.pull(m)?
+            if chunk.is_empty() { break }
+            assert chunk.len() <= 4800 && chunk.len() % 2 == 0
+            if total == buffered {
+                assert std.bytes.eq(chunk.view_of()[..1440], mixed.view_of())
+                checked = true
+            }
+            total += chunk.len() / 2
+        }
+        assert checked && total == exact.len() && total >= 120000
+    }
+}
+
+test "early: window budget covers the pause and grows with generator work" {
+    assert prefix_frames(399, 0.5) == 0
+    assert prefix_frames(400, 1.0) == 93 && prefix_frames(520, 1.0) == 100
+    assert prefix_frames(400, 0.5) == 184 && prefix_frames(520, 0.5) == 220
+    assert prefix_frames(400, 2.0) == 160 && prefix_frames(520, 2.0) == 184
+    for speed in [0.5f32, 1.0, 2.0] {
+        for total in [400u64, 402, 520, 560, 640, 800, 1280, 1640, 3000, 6000] {
+            let first = prefix_frames(total, speed)
+            if speed == 1.0 { assert first >= 68 + total / 16 }
+            else { assert first >= 80 + total / 5 }
+            let spans = windows(total, first, speed)
+            let probes = spans.len() - 1
+            assert 12 <= probes && probes <= 24 && spans[0].start == 0 && spans[0].count == first
+            let width = spans[1].count
+            if speed == 1.0 {
+                assert probes >= 16 && width >= 6 && width <= 16
+                if total <= 560 { assert first + probes * width <= 200 }
+            } else { assert width == 16 }
+            assert first + probes * width < total
+            for i in 1..spans.len() {
+                assert spans[i].count == width
+                assert spans[i].start >= spans[i - 1].start + spans[i - 1].count
+            }
+            assert spans[1].start == first && spans[probes].start + width == total
+        }
+    }
+}
+
+test "early: cancel while queued, at the splice and after the mixed chunk, then reuse" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let key = Voices.open("${model_dir()}/config.json")?.items[0].key
+        let s = Session.new(8)
+        defer s.close()
+        let first = std.bytes.Bytes.new()
+        for phase in 0..4 {
+            s.start(key, 1.0)?
+            s.feed(forecast())
+            s.finish()
+            let chunk = s.pull(m)?
+            assert chunk.len() == 4800
+            if phase == 0 { first = move chunk }
+            else { assert std.bytes.eq(first.view_of(), chunk.view_of()) }
+            if phase != 0 {
+                while (s.state.with { mut t => !t.wave.is_empty() }) {
+                    assert !s.pull(m)?.is_empty()
+                }
+            }
+            assert s.state.with { mut t => t.pending is .Some(_) }
+            if phase == 2 {
+                assert s.pull(m)?.len() == 4800
+                assert s.state.with { mut t => t.pending is .None && !t.wave.is_empty() }
+            }
+            // Also stop the pull that would deliver the mix, while the
+            // owner holds the stream lock and cannot be cleaned up by cancel.
+            scope {
+                let signal = fork {
+                    if phase == 3 {
+                        // A busy mutex means pull is active. If it already
+                        // finished, pending is gone and the loop ends too.
+                        while (s.state.try_with { mut t => t.pending is .Some(_) }) is .Some(true) {}
+                    }
+                    s.cancel()
+                    std.perf.now_ns()
+                }
+                if phase == 3 {
+                    let result = try s.pull(m)
+                    let returned = std.perf.now_ns()
+                    let stopped = std.tasks.Task.join_ok(move signal)
+                    // A late signal can't retract a chunk already delivered.
+                    if stopped < returned { assert result?.is_empty() }
+                } else {
+                    let _ = std.tasks.Task.join_ok(move signal)
+                }
+            }
+            assert s.state.with { mut t => t.pending is .None && t.wave.is_empty() }
+            assert s.pull(m)?.is_empty()
+            s.cancel()
+            assert s.pull(m)?.is_empty()
+        }
+    }
+}

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+@derive(std.Json)
+pub struct Voice {
+    pub key: str
+    pub name: str
+    pub description: str
+}
+
+pub struct Voices { pub items: Vec<Voice> }
+
+pub fn Voices.open(path: str) -> Voices needs { std.sys.Fs } fails { ModelError } {
+    let raw = read_file(path)?
+    if std.hash.crc32(raw) != 0x6d662bcb { fail .Invalid("damaged voice configuration") }
+    let items = english_voices(raw) catch {
+        std.json.Bad { .. } => fail .Invalid("voice configuration")
+        _ => ?
+    }
+    if items.len() != 10 { fail .Invalid("English voice count") }
+    let keys: Set<str> = []
+    for v in items {
+        if v.key.is_empty() || v.name.is_empty() || v.description.is_empty() {
+            fail .Invalid("empty voice field")
+        }
+        if !keys.insert(std.text.ascii_lower_str(v.key)) { fail .Invalid("duplicate voice key") }
+    }
+    Voices { items }
+}
+
+priv fn english_voices(raw: [u8]) -> Vec<Voice> fails { std.json.Bad, ModelError } {
+    // A field lookup validates only the prefix up to the field it finds.
+    let cursor = std.json.Cursor.new(raw)
+    let .Some(doc) = cursor.next_doc()? else { fail .Invalid("empty configuration") }
+    let items = doc.field("voices")?.field("en")?.decode<Vec<Voice>>()?
+    if !cursor.at_end() { fail .Invalid("trailing configuration data") }
+    items
+}
+
+/// An empty selection means the first English voice.
+pub fn Voices.lookup(voices: Voices, selection: str) -> Voice fails { ModelError } {
+    for v in voices.items {
+        if selection.is_empty() || std.text.eq_ignore_ascii_case(selection, v.key) ||
+            std.text.eq_ignore_ascii_case(selection, v.name) ||
+            std.text.eq_ignore_ascii_case(selection, v.description) {
+            return v.clone()
+        }
+    }
+    fail .UnknownVoice(selection.clone())
+}

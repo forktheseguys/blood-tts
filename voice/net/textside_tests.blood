@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn test_model_dir() -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? "."
+    let lab = std.sys.Env.var_non_empty("BLOOD_TTS_LAB") ?? "$home/Projects/blood-tts-lab"
+    "$lab/model/kitten"
+}
+
+test "real plan handles both length and speed limits and rejects invalid inputs" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let weights = voice.Tensors.open("${test_model_dir()}/kitten_tts_2_nano_en.safetensors")?
+        assert (try text_weight(weights, "text_encoder.embedding.weight", [256, 178])) is .Err(.Invalid(_))
+        let model = TextSide.new(weights, 4)?
+        let style = Vec.filled<f32>(256, 0.0)
+        style[128] = 0.25
+        let ids: Vec<u64> = [0, 10, 0]
+        let slow = model.plan(ids, style, 0.5, 4)?
+        let fast = model.plan(ids, style, 2.0, 4)?
+        assert slow.durations.len() == 3 && fast.durations.len() == 3
+        assert slow.durations[0] > fast.durations[0]
+        assert slow.text.len() == 3 * 256 && slow.prosody.len() == 3 * 384
+        // The public plan must pass through the same values the fixture probe sees.
+        let trace = model.stages(ids, style, 0.5, 4)?
+        assert std.slice.eq(slow.text.view_of(), trace.plan.text.view_of())
+        assert std.slice.eq(slow.prosody.view_of(), trace.plan.prosody.view_of())
+        assert std.slice.eq(slow.durations.view_of(), trace.plan.durations.view_of())
+        assert (try model.plan(ids, style, 0.0, 1)) is .Err(.Invalid(_))
+        assert (try model.plan(ids, style, 2.01, 1)) is .Err(.Invalid(_))
+        style[0] = std.f32.from_bits(0x7fc00000)
+        assert (try model.plan(ids, style, 1.0, 1)) is .Err(.Invalid(_))
+        style[0] = 0.0
+        assert (try model.plan(ids, style.view_of()[..255], 1.0, 1)) is .Err(.Invalid(_))
+        ids[1] = 178
+        assert (try model.plan(ids, style, 1.0, 1)) is .Err(.Invalid(_))
+        let full = Vec.filled<u64>(512, 42)
+        full[0] = 0
+        full[510] = 10
+        full[511] = 0
+        let plan = model.plan(full, style, 1.0, 8)?
+        assert plan.durations.len() == 512 && plan.durations[511] >= 1
+        assert plan.text.len() == 512 * 256 && plan.prosody.len() == 512 * 384
+        for x in plan.prosody { assert x.is_finite() }
+        for x in plan.text { assert x.is_finite() }
+        full.push(0)
+        assert (try model.plan(full, style, 1.0, 8)) is .Err(.Invalid(_))
+    }
+}

@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "letter names, plural initials, proper names and emphatic caps" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "ID IDs FBI's NASA's") == "ˌIdˈi ˌIdˈiz ˌɛfbˌiˈIz nˈæsəz"
+        assert spoken(lex, "Plan A or Plan B?") == "plˈæn ˈA ɔɹ plˈæn bˈi?"
+        assert spoken(lex, "HELLO, WORLD!") == "həlˈO, wˈɜɹld!"
+    }
+}

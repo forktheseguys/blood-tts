@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+/// Public readers surface parse and I/O failures through one error type.
+@derive(std.Show)
+pub enum ModelError {
+    Read(str)
+    Invalid(str)
+    MissingTensor(str)
+    UnknownVoice(str)
+}
+
+priv fn read_file(path: str) -> Vec<u8> needs { std.sys.Fs } fails { ModelError } {
+    std.sys.Fs.read(path) catch { std.sys.IoError { .. } => fail .Read(path.clone()) }
+}
+
+// The stored arrays in the ZIP do not necessarily start on a float boundary.
+priv fn floats(bytes: [u8]) -> Vec<f32> fails { ModelError } {
+    if bytes.len() % 4 != 0 { fail .Invalid("float array length") }
+    let n = bytes.len() / 4
+    let values = Vec.filled<f32>(n, 0.0)
+    if !copy_floats(bytes, mut values) { fail .Invalid("non-finite weight") }
+    values
+}
+
+priv fn copy_floats(bytes: [u8], mut values: [f32]) -> bool {
+    let n = values.len()
+    let i: u64 = 0
+    let check = std.simd.f32x4.splat(0.0)
+    // On Apple silicon an unaligned SIMD load reads four little-endian
+    // words. v-v is exactly zero for finite lanes (even at f32.MAX), NaN
+    // for either infinity or NaN. Don't overflow a sum of the actual data.
+    while i + 4 <= n {
+        let v = std.simd.f32x4.load(bytes, i * 4)
+        check += v - v
+        std.simd.f32x4.store_slice(v, mut values, i)
+        i += 4
+    }
+    while i < n {
+        let v = std.f32.from_bits(std.bytes.load_u32_le(bytes, i * 4))
+        if !v.is_finite() { return false }
+        values[i] = v
+        i += 1
+    }
+    std.simd.f32x4.reduce_add(check).is_finite()
+}

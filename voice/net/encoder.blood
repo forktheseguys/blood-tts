@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv struct BiLstm {
+    priv input: Filter
+    priv recurrent: Filter
+    priv reverse_input: Filter
+    priv reverse_recurrent: Filter
+}
+
+priv fn gates(t: voice.Tensors, key: str, suffix: str, width: u64) -> Filter fails { voice.ModelError } {
+    Filter.new(text_weight(t, "$key.weight_$suffix", [512, width])?,
+        text_weight(t, "$key.bias_$suffix", [512])?, width, 1)
+}
+
+priv fn bi_lstm(t: voice.Tensors, key: str, width: u64) -> BiLstm fails { voice.ModelError } {
+    BiLstm {
+        input: gates(t, key, "ih_l0", width)?
+        recurrent: gates(t, key, "hh_l0", 128)?
+        reverse_input: gates(t, key, "ih_l0_reverse", width)?
+        reverse_recurrent: gates(t, key, "hh_l0_reverse", 128)?
+    }
+}
+
+priv fn bidirectional(layer: BiLstm, x: [f32], threads: u64,
+    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let a = layer.input.linear(x, threads, stop)
+    let b = layer.reverse_input.linear(x, threads, stop)
+    let forward: Vec<f32> = []
+    let backward: Vec<f32> = []
+    if threads > 1 && std.tasks.Tasks.width() > 1 {
+        scope {
+            let job = fork { recurrent_steps(a, layer.recurrent, false, stop) }
+            backward = recurrent_steps(b, layer.reverse_recurrent, true, stop)
+            forward = std.tasks.Task.join_ok(move job)
+        }
+    } else {
+        forward = recurrent_steps(a, layer.recurrent, false, stop)
+        backward = recurrent_steps(b, layer.reverse_recurrent, true, stop)
+    }
+    let y = Vec.with_capacity<f32>(forward.len() * 2)
+    for t in 0..forward.len() / 128 {
+        for c in 0..128 { y.push(forward[t * 128 + c]) }
+        for c in 0..128 { y.push(backward[t * 128 + c]) }
+    }
+    y
+}
+
+priv struct TextConv {
+    priv filter: Filter
+    priv norm: TextNorm
+}
+
+priv struct TextEncoder {
+    priv embeddings: Vec<f32>
+    priv layers: Vec<TextConv>
+    priv recurrent: BiLstm
+}
+
+priv fn load_text_encoder(t: voice.Tensors, threads: u64) -> TextEncoder
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let layers: Vec<TextConv> = []
+    for i in 0..3 {
+        let key = "text_encoder.cnn.$i"
+        let g = text_weight(t, "$key.0.weight_g", [256, 1, 1])?
+        let v = text_weight(t, "$key.0.weight_v", [256, 256, 5])?
+        let w = join_weights(g, v, threads)
+        layers.push(TextConv {
+            filter: prepare(w, text_weight(t, "$key.0.bias", [256])?, 256, 5, threads)
+            norm: TextNorm {
+                scale: text_weight(t, "$key.1.gamma", [256])?.to_vec()
+                bias: text_weight(t, "$key.1.beta", [256])?.to_vec()
+                eps: 0.00001
+            }
+        })
+    }
+    TextEncoder {
+        embeddings: text_weight(t, "text_encoder.embedding.weight", [178, 256])?.to_vec()
+        layers
+        recurrent: bi_lstm(t, "text_encoder.lstm", 256)?
+    }
+}
+
+priv fn encode_text(e: TextEncoder, ids: [u64], threads: u64,
+    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let x = Vec.with_capacity<f32>(ids.len() * 256)
+    for id in ids {
+        for c in 0..256 { x.push(e.embeddings[id * 256 + c]) }
+    }
+    for layer in e.layers {
+        if stop.requested() { return [] }
+        let y = layer.filter.conv(x, 1, 2, 1, threads, stop)
+        x = normalize_text(layer.norm, y, threads, stop)
+        for v in mut x { if v < 0.0 { v *= 0.2 } }
+    }
+    bidirectional(e.recurrent, x, threads, stop)
+}

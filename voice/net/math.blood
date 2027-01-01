@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Round moderate inputs to nearest using the unit spacing at 1.5 * 2^23.
+@inline
+priv fn nearest4(v: simd<f32, 4>) -> simd<f32, 4> {
+    (v + splat(12582912.0)) - splat(12582912.0)
+}
+
+@inline
+priv fn pow2(k: f32) -> f32 { std.f32.from_bits((127.0 + k).to_u32() << 23) }
+
+pub fn exp4(x: simd<f32, 4>) -> simd<f32, 4> {
+    if std.simd.f32x4.reduce_max(x) > 88.1 {
+        let v = std.simd.f32x4.to_array(x)
+        return std.simd.f32x4.from_array([v[0].exp(), v[1].exp(), v[2].exp(), v[3].exp()])
+    }
+    let z = std.simd.f32x4.max(x, splat(-87.33))
+    let k = nearest4(z * splat(1.44269504))
+    // Split ln(2) keeps the remainder accurate even for the outer bins.
+    let hi = madd(k, splat(-0.6931471824645996), z)
+    let r = madd(k, splat(0.0000000019046543), hi)
+    let p = madd(splat(1.0 / 5040.0), r, splat(1.0 / 720.0))
+    p = madd(p, r, splat(1.0 / 120.0))
+    p = madd(p, r, splat(1.0 / 24.0))
+    p = madd(p, r, splat(1.0 / 6.0))
+    p = madd(p, r, splat(0.5))
+    p = madd(p, r, splat(1.0))
+    p = madd(p, r, splat(1.0))
+    let n = std.simd.f32x4.to_array(k)
+    let scale = std.simd.f32x4.from_array([pow2(n[0]), pow2(n[1]), pow2(n[2]), pow2(n[3])])
+    std.simd.f32x4.select(x < splat(-87.33), splat(0.0), scale * p)
+}
+
+pub fn sigmoid4(x: simd<f32, 4>) -> simd<f32, 4> {
+    splat(1.0) / (splat(1.0) + exp4(splat(0.0) - x))
+}
+
+pub fn tanh4(x: simd<f32, 4>) -> simd<f32, 4> {
+    let a = exp4(splat(-2.0) * std.simd.f32x4.abs(x))
+    let y = (splat(1.0) - a) / (splat(1.0) + a)
+    std.simd.f32x4.select(x < splat(0.0), splat(0.0) - y, y)
+}
+
+pub fn gelu_new4(x: simd<f32, 4>) -> simd<f32, 4> {
+    let u = madd(x * x, x * splat(0.044715), x)
+    x * sigmoid4(u * splat(1.5957691216))
+}
+
+pub fn gelu4(x: simd<f32, 4>) -> simd<f32, 4> {
+    let u = std.simd.f32x4.to_array(x * splat(0.7071067812))
+    let e = std.simd.f32x4.from_array([u[0].erf(), u[1].erf(), u[2].erf(), u[3].erf()])
+    let h = x * splat(0.5)
+    madd(e, h, h)
+}
+
+// Subtract a multiple of 2 pi with two fused steps. The rounded quotient
+// can be one bin off at high frequencies; folding also handles that overlap.
+@inline(always)
+priv fn trig4(x: simd<f32, 4>, cosine: bool) -> simd<f32, 4> {
+    if std.simd.f32x4.reduce_max(std.simd.f32x4.abs(x)) > 10000000.0 {
+        let v = std.simd.f32x4.to_array(x)
+        if cosine { return std.simd.f32x4.from_array([v[0].cos(), v[1].cos(), v[2].cos(), v[3].cos()]) }
+        return std.simd.f32x4.from_array([v[0].sin(), v[1].sin(), v[2].sin(), v[3].sin()])
+    }
+    let q = nearest4(x * splat(0.15915494309))
+    let r = madd(q, splat(0.00000017484556), madd(q, splat(-6.2831854820251465), x))
+    let a = std.simd.f32x4.abs(r)
+    let z = std.simd.f32x4.min(a, splat(3.14159265359) - a)
+    let s = z * z
+    if cosine {
+        let p = madd(splat(1.0 / 479001600.0), s, splat(-1.0 / 3628800.0))
+        p = madd(p, s, splat(1.0 / 40320.0))
+        p = madd(p, s, splat(-1.0 / 720.0))
+        p = madd(p, s, splat(1.0 / 24.0))
+        p = madd(p, s, splat(-0.5))
+        p = madd(p, s, splat(1.0))
+        return std.simd.f32x4.select(a > splat(1.570796327), splat(0.0) - p, p)
+    }
+    let p = madd(splat(1.0 / 6227020800.0), s, splat(-1.0 / 39916800.0))
+    p = madd(p, s, splat(1.0 / 362880.0))
+    p = madd(p, s, splat(-1.0 / 5040.0))
+    p = madd(p, s, splat(1.0 / 120.0))
+    p = madd(p, s, splat(-1.0 / 6.0))
+    p = madd(p, z * s, z)
+    std.simd.f32x4.select(r < splat(0.0), splat(0.0) - p, p)
+}
+
+@inline(always)
+pub fn sin4(x: simd<f32, 4>) -> simd<f32, 4> { trig4(x, false) }
+pub fn cos4(x: simd<f32, 4>) -> simd<f32, 4> { trig4(x, true) }
+
+/// atan2(y,x) in radians. A zero imaginary value on the negative axis gives +pi.
+pub fn atan24(y: simd<f32, 4>, x: simd<f32, 4>) -> simd<f32, 4> {
+    let a = std.simd.f32x4.abs(x)
+    let b = std.simd.f32x4.abs(y)
+    let den = std.simd.f32x4.max(a, b)
+    let t = std.simd.f32x4.min(a, b) / std.simd.f32x4.select(den > splat(0.0), den, splat(1.0))
+    // Rotate by pi/4 above pi/8 so the odd series sees |z| <= sqrt(2)-1.
+    let rotate = t > splat(0.41421356)
+    let z = std.simd.f32x4.select(rotate, (t - splat(1.0)) / (t + splat(1.0)), t)
+    let s = z * z
+    let p = madd(splat(-1.0 / 15.0), s, splat(1.0 / 13.0))
+    p = madd(p, s, splat(-1.0 / 11.0))
+    p = madd(p, s, splat(1.0 / 9.0))
+    p = madd(p, s, splat(-1.0 / 7.0))
+    p = madd(p, s, splat(0.2))
+    p = madd(p, s, splat(-1.0 / 3.0))
+    p = madd(p, s * z, z)
+    p = std.simd.f32x4.select(rotate, p + splat(0.7853981634), p)
+    p = std.simd.f32x4.select(b > a, splat(1.570796327) - p, p)
+    p = std.simd.f32x4.select(x < splat(0.0), splat(3.141592654) - p, p)
+    std.simd.f32x4.select(y < splat(0.0), splat(0.0) - p, p)
+}
+
+priv fn probability(mut x: [f32]) {
+    let top = x[0]
+    for v in x { top = std.num.max(top, v) }
+    // Values well below one ulp of the maximum can still matter together.
+    let sum: f64 = 0.0
+    let i: u64 = 0
+    while i + 4 <= x.len() {
+        let e = exp4(load4(x, i) - splat(top))
+        store4(e, mut x, i)
+        sum += std.simd.f32x4.reduce_add(e).to_f64()
+        i += 4
+    }
+    while i < x.len() {
+        let e = (x[i] - top).exp()
+        sum += e.to_f64()
+        x[i] = e
+        i += 1
+    }
+    let inv = (1.0 / sum).to_f32()
+    for v in mut x { v *= inv }
+}
+
+pub fn softmax(mut x: [f32], width: u64, threads: u64) needs { std.tasks.Tasks } {
+    let n = chunk_rows(x.len() / width, threads)
+    std.tasks.par_for_chunks_mut(mut x, n * width) { _, mut dst =>
+        let i: u64 = 0
+        while i < dst.len() {
+            probability(mut dst[i..i + width])
+            i += width
+        }
+    }
+}

@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn lex_member(word: str, words: str) -> bool {
+    !word.is_empty() && word.len() <= 32 && words.contains(" $word ")
+}
+
+// Hash the same UTF-8 bytes as tools/lexicon.py, including for suffixes.
+priv fn feature_code(word: str, length: u64) -> u64 {
+    let h: u64 = 1
+    let n = word.len()
+    for i in n - std.num.min(n, length)..n {
+        h = (h * 257 + word.byte(i).to_u64()) % 1000000007
+    }
+    h
+}
+
+priv fn tag_bucket(slot: u64, h: u64) -> u64 {
+    let x = ((h + 7919 * slot) % 4294967296) * 2654435761
+    (x / 262144) % 16384
+}
+
+// Priors have a four-bit fingerprint and the most frequent class plus
+// one, so zero means that the training data gave us no reliable tag.
+priv fn tag_prior(model: [u8], h: u64) -> u64 {
+    let prior = model[tag_bucket(0, h)].to_u64()
+    if prior / 16 == h % 16 { return prior % 16 }
+    0
+}
+
+priv fn word_prior(model: [u8], word: str) -> u64 {
+    tag_prior(model, feature_code(word, word.len()))
+}
+
+// Rows following the priors have 12 biased int8 weights. The offset
+// cancels because all classes see the same features.
+priv fn coarse_tag(model: [u8], parts: Vec<LexPart>, i: u64) -> u64 {
+    let values: Vec<u64> = []
+    for j in i..i + 5 {
+        let token = if j < 2 { "^" }
+            else if j - 2 >= parts.len() { "$" }
+            else if parts[j - 2].key.is_empty() { parts[j - 2].word.clone() }
+            else { parts[j - 2].key.clone() }
+        let h = feature_code(token, token.len())
+        values.push(h)
+        values.push(feature_code(token, 3))
+        values.push(feature_code(token, 1))
+        values.push(tag_prior(model, h))
+    }
+    let a = values[3]
+    let b = values[7]
+    let c = values[15]
+    let d = values[19]
+    values.push(a * 16 + b)
+    values.push(b * 16 + c)
+    values.push(c * 16 + d)
+    values.push(b * 256 + c * 16 + d)
+    values.push(values[8] * 16 + b)
+    values.push(values[8] * 16 + c)
+    values.push(values[4] * 16 + c)
+    values.push(values[12] * 16 + b)
+    values.push(values[8] * 65537 + values[4])
+    values.push(values[8] * 65537 + values[12])
+    values.push(values[8] * 65537 + values[0])
+    values.push(values[8] * 65537 + values[16])
+    let scores: Vec<u64> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for k in 0..values.len() {
+        let row = 16384 + 12 * tag_bucket(k + 1, values[k])
+        for t in 0..12 { scores[t] += model[row + t].to_u64() }
+    }
+    let best: u64 = 0
+    for t in 1..12 { if scores[t] > scores[best] { best = t } }
+    best
+}
+
+priv fn lex_modal(w: str) -> bool {
+    lex_member(w, " will would can could should might may must shall ")
+}
+
+// After a clause boundary the following finite verb can lack a subject:
+// 'and THAT burns' vs 'water that burns' or 'and that prices will rise'.
+// Back off to inflections only where the model has no lexical prior.
+priv fn subject_that(model: [u8], prev: str, next: str, after: str) -> bool {
+    if !prev.is_empty() && !lex_member(prev, " and but or so how ") { return false }
+    if lex_modal(next) || next.ends_with("n't") { return true }
+    if lex_modal(after) || lex_member(after, " are were have do ") { return false }
+    let prior = word_prior(model, next)
+    if prior == 0 { return next.ends_with("ed") || next.ends_with("s") }
+    prior >= 3 && prior <= 5 // VBZ, VBD or a past participle shared with VBD
+}
+
+// A single subject needs -s in the present (my daughter graduates,
+// my mother reads). Back off on plurals and attributive adjectives.
+priv fn singular_subject(model: [u8], det: str, head: str) -> bool {
+    if head.is_empty() || head.ends_with("s") || lex_member(head, " children people men women police ") { return false }
+    let prior = word_prior(model, head)
+    lex_member(det, " the my your her his our their ") && (prior == 0 || prior == 1)
+}
+
+// A bare VBP read maps to the /ɛ/ variant in misaki even in descriptions
+// of habitual actions. A perfect auxiliary can also fall outside the window.
+priv fn read_tag(model: [u8], parts: Vec<LexPart>, i: u64, pos: u64) -> u8 {
+    let j = i
+    while j > 0 && i - j < 4 {
+        j -= 1
+        let w = parts[j].key.clone()
+        if w.is_empty() { break }
+        if lex_member(w, " be been have has had haven't hasn't hadn't i've we've you've they've ") { return 7 }
+        // Before a determiner, to introduces a destination, not a verb.
+        if w == "to" && lex_member(parts[j + 1].key, " the a an my your his her our their ") { continue }
+        if lex_modal(w) || lex_member(w, " to did do does please ") { return 0 }
+    }
+    // Without an auxiliary 'she read' must be past, even with a frequency
+    // adverb. In a 'when' clause the tense may only appear after the comma.
+    let subject = i
+    if i > 1 && word_prior(model, parts[i - 1].key) == 7 { subject -= 1 }
+    if subject > 0 && lex_member(parts[subject - 1].key, " he she it ") { return 7 }
+    if subject >= 2 && pos == 3 && singular_subject(model, parts[subject - 2].key, parts[subject - 1].key) { return 7 }
+    if i >= 2 && parts[i - 2].key == "when" {
+        for k in i + 1..std.num.min(i + 8, parts.len()) {
+            if !parts[k].key.is_empty() { continue }
+            if parts[k].word == "," && k + 2 < parts.len() && word_prior(model, parts[k + 2].key) == 4 { return 7 }
+            break
+        }
+    }
+    if i > 0 && parts[i - 1].key == "and" {
+        // Past coordination ('opened ... and read') retains its tense.
+        for k in i - std.num.min(i, 10)..i {
+            let w = parts[k].key.clone()
+            if w.ends_with("ed") || lex_member(w, " sat took threw went came found ") { return 7 }
+        }
+    }
+    for k in j..std.num.min(i + 7, parts.len()) {
+        let w = parts[k].key.clone()
+        if k > i && w.is_empty() { break }
+        if w == "yesterday" { return 7 }
+        if lex_member(w, " every often usually daily never regularly ") { return 0 }
+    }
+    if pos == 3 || pos == 4 || pos == 5 { return 7 }
+    0
+}
+
+// Tag numbers 0..9 index TAGS in the compiler. 10 is the CMU metal
+// reading absent from gold; 11 is the stressed particle. Most decisions
+// use just the model. Exceptions below concern meanings conflated by POS
+// or recurring errors in the teacher (see docs/PHONEMES.md).
+priv fn reading_tag(model: [u8], parts: Vec<LexPart>, i: u64) -> u8 {
+    let n = parts.len()
+    let word = parts[i].key.clone()
+    let before = if i < 2 { "" } else { parts[i - 2].key.clone() }
+    let prev = if i == 0 { "" } else { parts[i - 1].key.clone() }
+    let next = if i + 1 == n { "" } else { parts[i + 1].key.clone() }
+    let after = if i + 2 >= n { "" } else { parts[i + 2].key.clone() }
+    if next.is_empty() && lex_member(word, " be been by can could could've couldn't doth get gone got had has have her hers his my thee there there's these thine this those through will won't would wouldst ye yer ") { return 1 }
+    let pos = coarse_tag(model, parts, i)
+    if word == "that" {
+        if prev == "all" && (word_prior(model, next) == 3 || lex_modal(next)) { return 0 }
+        if after == "of" && lex_member(next, " sort kind type ") { return 6 }
+        // 'That hotel is open' points to a place. A proper name or a mass
+        // noun in a reported clause doesn't imply a demonstrative.
+        if after == "is" && i + 3 < n && word_prior(model, next) == 1 && !capital(parts[i + 1].word) &&
+            lex_member(prev, " think thinks thought ") && lex_member(parts[i + 3].key, " closed open empty full busy ") { return 6 }
+        if pos == 7 || subject_that(model, prev, next, after) { return 6 }
+        // An imperative followed by an adverb or preposition usually
+        // takes 'that' as its object ('give that back').
+        if i == 1 && word_prior(model, prev) == 2 {
+            let tail = word_prior(model, next)
+            if tail == 7 || tail == 10 || tail == 11 { return 6 }
+        }
+        return 0
+    }
+    if word == "in" {
+        // A verb particle can precede its object or another preposition.
+        // Keep ordinary time/place phrases weak, even after a verb.
+        if pos == 10 || next is "here" | "there" { return 11 }
+        if lex_member(prev, " come comes came coming ") && (next == "fast" || next.ends_with("ly")) { return 11 }
+        if lex_member(prev, " give gives gave giving given ") && next == "to" { return 11 }
+        if lex_member(before, " keep kept keeping ") && next == "for" { return 11 }
+        if lex_member(prev, " bring brings bringing brought take takes taking took ") &&
+            !lex_member(after, " morning evening afternoon spring summer fall winter ") &&
+            lex_member(next, " a an the some one two three my your his her our their ") { return 11 }
+    }
+    if word == "read" || word == "reread" { return read_tag(model, parts, i, pos) }
+    // A base verb following a demonstrative determiner is a noun reading;
+    // don't apply this to third-person forms ('that uses less fuel').
+    if pos == 1 {
+        if i == 1 && lex_member(prev, " her his its their our my your ") { return 2 }
+        if prev == "any" || (prev == "that" && coarse_tag(model, parts, i - 1) == 7) { return 2 }
+    }
+    if pos == 0 {
+        if i == 0 && next == "your" { return 3 }
+        if before == "of" && prev == "them" && word.ends_with("s") { return 3 }
+    }
+    if word == "house" && prev.ends_with("s'") { return 2 }
+    if word == "graduates" && singular_subject(model, before, prev) { return 3 }
+    if word == "uses" && lex_member(next, " are aren't were weren't have haven't ") { return 2 }
+    if word == "associates" && i == 0 && lex_member(next, " a an the this each ") { return 3 }
+    if word == "digest" && prev == "of" { return 2 }
+    if word == "lives" && lex_modal(before) { return 2 }
+    if word == "used" && next == "to" {
+        // A later predicate makes 'used' a modifier (the key used to open
+        // the door is missing), not the main verb of a past habit.
+        if i == 2 && before == "the" && !after.is_empty() {
+            for k in i + 3..std.num.min(n, i + 11) {
+                let w = parts[k].key.clone()
+                if w.is_empty() || lex_member(w, " and but when while before after ") { break }
+                if lex_member(w, " is are was were has have had ") || lex_modal(w) { return 0 }
+            }
+            return 7
+        }
+        if pos == 3 || after.ends_with("ing") || lex_member(after, " the this that my your his her our their it ") { return 7 }
+        return 0
+    }
+    if word == "wound" && (pos == 3 || pos == 4) { return 7 }
+    if word == "live" {
+        // An existential 'there' introduces a noun phrase. A broadcast
+        // can also be live despite the following location or time.
+        if prev == "there" && lex_member(before, " is are was were ") { return 0 }
+        if word_prior(model, prev) == 11 && next == "at" { return 0 }
+        if (next == "on" && lex_member(after, " tv television radio air stage ")) || lex_member(prev, " perform performed broadcast ") { return 0 }
+    }
+    if word == "lead" {
+        if lex_member(next, " pipe pipes paint poisoning metal pencil weight weights bullet bullets shield ore dust exposure levels apron content battery solder pellets ") || lex_member(prev, " contains contain containing molten heavy toxic pure ") { return 10 }
+        if prev == "of" && next.is_empty() || (prev == "for" && lex_member(before, " test tests tested testing check checked screening ")) { return 10 }
+        if next == "in" {
+            for k in i + 2..std.num.min(n, i + 5) {
+                if lex_member(parts[k].key, " pencil pencils water paint pipes ") { return 10 }
+            }
+        }
+        if next == "can" && lex_member(after, " cause harm damage ") { return 10 }
+        if next == "and" && lex_member(after, " mercury copper zinc tin iron arsenic silver gold ") { return 10 }
+        if (next == "is" || next == "can") && lex_member(after, " a poisonous toxic dangerous heavy harmful ") { return 10 }
+    }
+    if word == "tear" || word == "tears" {
+        if next == "up" && (after.is_empty() || lex_member(after, " during when at as watching listening ")) { return 0 }
+        if next == "in" || next == "near" {
+            for k in i + 2..std.num.min(n, i + 6) {
+                if lex_member(parts[k].key, " eye eyes ") { return 0 }
+            }
+            return 3
+        }
+        if next == "along" || before == "wear" && prev == "and" { return 3 }
+    }
+    if word == "bass" && (lex_member(next, " guitar player line drum singer voice note music ") || lex_member(prev, " play plays played sing sings deep low ")) { return 4 }
+    if word == "minute" && lex_member(next, " detail details amount amounts difference differences particles traces quantity changes ") { return 4 }
+    if word == "learned" && lex_member(next, " man woman professor scholar judge friend ") { return 4 }
+    if word == "bow" && (before == "take" || before == "took" || next == "of" || prev == "us" || next == "before") { return 3 }
+    if word == "refuse" && lex_member(prev, " carries collects collected collecting household ") { return 2 }
+    if word == "content" && lex_member(next, " with to ") { return 0 }
+    if word == "close" {
+        if before == "to" && prev == "a" && next.is_empty() { return 2 }
+        if prev.ends_with("s") && lex_member(next, " early late at on during automatically ") { return 3 }
+        if lex_member(next, " on at ") || next.is_empty() {
+            for k in i - std.num.min(i, 5)..i {
+                if lex_member(parts[k].key, " does do did will ") { return 3 }
+            }
+        }
+    }
+    if word == "record" && lex_member(next, " video audio ") && before != "the" { return 3 }
+    if word == "houses" && lex_member(prev, " shelter building museum school hotel library hospital ") { return 3 }
+    if (word == "contract" || word == "conflict") && prev.ends_with("s") && !prev.ends_with("'s") { return 3 }
+    if pos == 0 { return 2 }
+    if pos <= 4 { return 3 }
+    if pos == 5 { return 4 }
+    if pos == 6 { return 5 }
+    0
+}

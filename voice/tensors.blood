@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+@derive(std.Json)
+priv struct TensorHeader {
+    dtype: str
+    shape: Vec<u64>
+    data_offsets: Vec<u64>
+}
+
+priv struct Tensor {
+    dims: Vec<u64>
+    begin: u64
+    end: u64
+}
+
+pub struct Tensors {
+    priv index: Map<str, Tensor>
+    priv values: Vec<f32>
+}
+
+pub fn Tensors.open(path: str) -> Tensors needs { std.sys.Fs } fails { ModelError } {
+    // Only the validated floats outlive this read-only mapping.
+    let file = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(path)) catch {
+        std.sys.IoError { .. } => fail .Read(path.clone())
+    }
+    defer { let _ = try file.close() }
+    let (index, data) = tensor_data(file.view_of())?
+    tensors(move index, floats(data)?)
+}
+
+priv fn tensors(move index: Map<str, Tensor>, move values: Vec<f32>) -> Tensors {
+    Tensors { index, values }
+}
+
+priv fn tensor_data(bytes: [u8]) -> (Map<str, Tensor>, [u8]) fails { ModelError } {
+    if bytes.len() < 8 { fail .Invalid("truncated safetensors prefix") }
+    let n = std.bytes.load_u64_le(bytes, 0)
+    if n > bytes.len() - 8 || n > 100000000 { fail .Invalid("safetensors header length") }
+    let data = bytes[8 + n..]
+    let index = tensor_index(bytes[8..8 + n], data.len()) catch {
+        std.json.Bad { .. } => fail .Invalid("safetensors JSON")
+        _ => ?
+    }
+    (index, data)
+}
+
+// The installer pins this revision by SHA-256. Independent CRCs for the
+// header (including the length) and successive 4 MiB payload blocks let
+// the same workers check for damage and decode mapped bytes in parallel.
+priv fn checkpoint(path: str, threads: u64) -> Tensors
+    needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
+    let file = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(path)) catch {
+        std.sys.IoError { .. } => fail .Read(path.clone())
+    }
+    defer { let _ = try file.close() }
+    let bytes = file.view_of()
+    if bytes.len() != 67859256 || std.hash.crc32(bytes[..62240]) != 0xe02efde6 { fail .Invalid(path.clone()) }
+    let (index, data) = tensor_data(bytes)?
+    if data.len() != bytes.len() - 62240 { fail .Invalid(path.clone()) }
+    let checks = [0x8298a46cu32, 0xd06d55a0, 0x9f05ee9c, 0x6ef09384, 0x73059a0d, 0xdccf3e18,
+        0xafcae4ac, 0x70631b4c, 0x2cd3d584, 0xca09b32c, 0x24a77364, 0x11f33c83,
+        0x7d82d99b, 0xe0f96c58, 0xc194c77e, 0xf3ab6803, 0x89359b1e]
+    let block: u64 = 1048576
+    let group = if threads >= std.tasks.Tasks.width() { 1u64 } else { voice.net.chunk_rows(checks.len(), threads) }
+    let bad = std.sync.Atomic.new(false)
+    let values = Vec.filled<f32>(data.len() / 4, 0.0)
+    voice.net.parallel_rows(mut values, group * block) { job, mut dst =>
+        let at: u64 = 0
+        while at < dst.len() {
+            let id = job * group + at / block
+            let count = std.num.min(block, dst.len() - at)
+            let start = id * block * 4
+            let raw = data[start..start + count * 4]
+            if std.hash.crc32(raw) != checks[id] || !copy_floats(raw, mut dst[at..at + count]) {
+                bad.store(true, .Release)
+            }
+            at += count
+        }
+    }
+    if bad.load(.Acquire) { fail .Invalid(path.clone()) }
+    tensors(move index, move values)
+}
+
+priv fn tensor_index(header: [u8], size: u64) -> Map<str, Tensor> fails { std.json.Bad, ModelError } {
+    let cursor = std.json.Cursor.new(header)
+    let index: Map<str, Tensor> = []
+    let ranges: Vec<(u64, u64)> = []
+    let metadata = false
+    while cursor.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        if key == "__metadata__" {
+            if metadata { fail .Invalid("duplicate metadata") }
+            let _ = field.value.decode<Map<str, str>>()?
+            metadata = true
+            continue
+        }
+        if index.contains(key) { fail .Invalid("duplicate tensor name") }
+        let info = field.value.decode<TensorHeader>()?
+        if info.dtype != "F32" || info.data_offsets.len() != 2 {
+            fail .Invalid("tensor format")
+        }
+        let a = info.data_offsets[0]
+        let b = info.data_offsets[1]
+        if a > b || b > size || a % 4 != 0 || b % 4 != 0 {
+            fail .Invalid("tensor bounds")
+        }
+        // Bound each multiplication by the available bytes, not by u64.MAX.
+        let count: u64 = 1
+        for d in info.shape {
+            if d == 0 || count > (b - a) / 4 / d { fail .Invalid("tensor dimensions") }
+            count *= d
+        }
+        if count != (b - a) / 4 { fail .Invalid("tensor length") }
+        ranges.push((a, b))
+        index.insert(move key, Tensor { dims: info.shape, begin: a / 4, end: b / 4 })
+    }
+    if !cursor.at_end() || index.len() == 0 { fail .Invalid("safetensors header") }
+    // JSON object order is immaterial. The ranges must partition the payload.
+    ranges.sort_by_key { pair => pair.0 }
+    let next: u64 = 0
+    for pair in ranges {
+        if pair.0 != next { fail .Invalid("overlapping or gapped tensors") }
+        next = pair.1
+    }
+    if next != size { fail .Invalid("trailing tensor bytes") }
+    index
+}
+
+pub fn Tensors.len(t: Tensors) -> u64 { t.index.len() }
+
+pub fn Tensors.shape(t: Tensors, name: str) -> [u64] fails { ModelError } {
+    let .Some(item) = t.index.get_view(name) else { fail .MissingTensor(name.clone()) }
+    item.dims.view_of()
+}
+
+pub fn Tensors.f32(t: Tensors, name: str) -> [f32] fails { ModelError } {
+    let .Some(item) = t.index.get_view(name) else { fail .MissingTensor(name.clone()) }
+    t.values.view_of()[item.begin..item.end]
+}

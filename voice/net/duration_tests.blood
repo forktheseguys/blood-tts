@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "duration rounds after speed division and clamps after even ties" {
+    assert frame_count(0.0, 1.0) == 1
+    assert frame_count(5.0, 2.0) == 2
+    assert frame_count(1.75, 0.5) == 4
+    assert frame_count(2.50001, 1.0) == 3
+    assert frame_count(2.49999, 1.0) == 2
+}
+
+test "style is appended at the end of every projected row" {
+    let x = Vec.filled<f32>(512, 3.0)
+    x[256] = 4.0
+    let p = Vec.filled<f32>(128, -1.0)
+    p[127] = -2.0
+    let y = append_style(x, p)
+    assert y.len() == 768
+    assert y[255] == 3.0 && y[256] == -1.0 && y[383] == -2.0
+    assert y[384] == 4.0 && y[767] == -2.0
+}

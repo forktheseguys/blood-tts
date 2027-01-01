@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Compare forward gather against independent scalar indexing, and transposed
+// gather against input scatter. No packing, SIMD or shape helpers in the oracle.
+priv fn compare_conv(frames: u64, inputs: u64, outputs: u64, k: u64,
+    d: u64, stride: u64, pad: u64, reverse: bool, depth: bool, extra: u64)
+    needs { std.tasks.Tasks } {
+    let x = samples(frames * inputs, 40)
+    let w = samples(inputs * k * (if depth { 1 } else { outputs }), 41)
+    let b = samples(outputs, 42)
+    let length = if reverse {
+        (frames - 1) * stride + k + extra - 2 * pad
+    } else {
+        let span = (k - 1) * d + 1
+        if frames + 2 * pad < span { 0 } else { (frames + 2 * pad - span) / stride + 1 }
+    }
+    let want = Vec.filled<f64>(length * outputs, 0.0)
+    let bound = Vec.filled<f64>(length * outputs, 0.0)
+    for j in 0..want.len() {
+        want[j] = b[j % outputs].to_f64()
+        bound[j] = want[j].abs()
+    }
+    for t in 0..(if reverse { frames } else { length }) {
+        for tap in 0..k {
+            let at = (t * stride + tap * d).to_i64() - pad.to_i64()
+            if at < 0 || at >= (if reverse { length } else { frames }).to_i64() { continue }
+            let src = if reverse { t } else { at.to_u64() }
+            let dst = if reverse { at.to_u64() } else { t }
+            for i in 0..inputs {
+                for o in 0..outputs {
+                    if depth && o != i { continue }
+                    let row = if depth { i } else if reverse { i * outputs + o } else { o * inputs + i }
+                    let v = w[row * k + tap].to_f64() * x[src * inputs + i].to_f64()
+                    want[dst * outputs + o] += v
+                    bound[dst * outputs + o] += v.abs()
+                }
+            }
+        }
+    }
+    let first: Vec<f32> = []
+    for threads in [1u64, 2, 4, 8] {
+        let y = if depth {
+            depthwise_transpose(x, w, b, inputs, k, stride, pad, extra, threads)
+        } else if reverse {
+            Filter.transposed(w, b, inputs, k).transpose(x, stride, pad, extra, threads)
+        } else {
+            let f = Filter.new(w, b, inputs, k)
+            if k == 1 && stride == 1 && pad == 0 { f.linear(x, threads) }
+            else { f.conv(x, stride, pad, d, threads) }
+        }
+        assert y.len() == want.len()
+        for j in 0..y.len() {
+            assert (y[j].to_f64() - want[j]).abs() <= 0.00001 * bound[j]
+        }
+        if threads == 1 { first = move y } else { assert identical(first, y) }
+    }
+}
+
+test "all taps strides and dilations including empty short and single frame results" {
+    provide { std.tasks.PoolTasks } {
+        for k in [1u64, 3, 5, 7, 11, 12, 20] {
+            for d in [1u64, 3, 5] {
+                for frames in [1u64, 5, 37] {
+                    compare_conv(frames, 7, 19, k, d, 1, (k - 1) * d / 2, false, false, 0)
+                    compare_conv(frames, 3, 5, k, d, 2, 0, false, false, 0)
+                }
+            }
+            for frames in [1u64, 5, 23] {
+                compare_conv(frames, 5, 17, k, 1, 3, (k - 1) / 2, true, false, 0)
+                compare_conv(frames, 7, 7, k, 1, 2, (k - 1) / 2, true, true, 1)
+            }
+        }
+    }
+}
+
+test "tiled products with and without bias and long dilated interior" {
+    provide { std.tasks.PoolTasks } {
+        compare_conv(23, 258, 256, 3, 1, 1, 1, false, false, 0)
+        compare_conv(17, 7, 63, 1, 1, 1, 0, false, false, 0)
+        compare_conv(17, 769, 33, 1, 1, 1, 0, false, false, 0)
+        compare_conv(67, 48, 48, 11, 5, 1, 25, false, false, 0)
+        compare_conv(29, 5, 32, 3, 3, 2, 3, false, false, 0)
+        compare_conv(11, 22, 96, 12, 1, 6, 3, false, false, 0)
+        compare_conv(5, 96, 48, 12, 1, 6, 3, true, false, 0)
+        compare_conv(1, 192, 96, 20, 1, 10, 5, true, false, 0)
+        let x: Vec<f32> = [2.0, -3.0]
+        let w: Vec<f32> = [4.0, 5.0]
+        let empty: Vec<f32> = []
+        let got = Filter.new(w, empty, 2, 1).linear(x, 1)
+        assert got.len() == 1 && got[0] == -7.0
+    }
+}
+
+test "tiled snake matches whole rows through halos and residuals" {
+    provide { std.tasks.PoolTasks } {
+        let stop = voice.Stop.new()
+        let c: u64 = 16
+        let style = samples(128, 12)
+        let layers: Vec<SnakeStep> = []
+        for k in 0..6 {
+            let norm = Affine {
+                fc: Filter.new(samples(c * 2 * 128, 100 + k), samples(c * 2, 200 + k), 128, 1)
+                scale: samples(c, 300 + k), bias: samples(c, 400 + k)
+            }
+            layers.push(SnakeStep { norm, alpha: Vec.filled<f32>(c, 1.5),
+                filter: Filter.new(samples(c * c * 11, 500 + k), samples(c, 600 + k), c, 11) })
+        }
+        for rows in [1u64, 21, 129, 517] {
+            let x = samples(c * rows, 50)
+            let want = x.clone()
+            let z = Vec.filled<f32>(x.len(), 0.0)
+            for j in 0..3 {
+                let a = layers[2 * j]
+                let b = layers[2 * j + 1]
+                let d = 1 + j * 2
+                adaptive(a.norm, want, style, a.alpha, 1, stop, mut z)?
+                let y = a.filter.conv(z, 1, 5 * d, d, 1, stop)
+                adaptive(b.norm, y, style, b.alpha, 1, stop, mut z)?
+                let v = b.filter.conv(z, 1, 5, 1, 1, stop)
+                for i in 0..want.len() { want[i] += v[i] }
+            }
+            let first: Vec<f32> = []
+            for threads in [1u64, 3, 8] {
+                let left = snake_tiles(rows, c)
+                let right = snake_tiles(rows, c)
+                snake_stack(layers, x, style, threads, stop, mut left, mut right)?
+                let got: Vec<f32> = []
+                for tile in left { got.append_copy(tile.data) }
+                assert got.len() == want.len()
+                for i in 0..got.len() { assert close(got[i], want[i].to_f64()) }
+                if threads == 1 { first = move got } else { assert identical(first, got) }
+            }
+        }
+    }
+}
+
+test "generator branch average applies the following slope at every tile boundary" {
+    provide { std.tasks.PoolTasks } {
+        let c: u64 = 48
+        let rows: u64 = 261
+        let a = snake_tiles(rows, c)
+        let b = snake_tiles(rows, c)
+        for j in 0..a.len() {
+            a[j].data = samples(a[j].data.len(), 10 + j)
+            b[j].data = samples(b[j].data.len(), 20 + j)
+        }
+        let y = Vec.filled<f32>(c * rows, 0.0)
+        for slope in [0.1f32, 0.01] {
+            mix_tiles(a, b, mut y, c, slope, 3, voice.Stop.new())
+            for i in 0..y.len() {
+                let j = i / (c * TILE_ROWS)
+                let k = i % (c * TILE_ROWS)
+                let v = (a[j].data[k] + b[j].data[k]) * 0.5
+                assert y[i] == if v < 0.0 { v * slope } else { v }
+            }
+        }
+    }
+}
+
+test "generator phases equal the transposed gather including both partial ends" {
+    provide { std.tasks.PoolTasks } {
+        for stride in [6u64, 10] {
+            let c: u64 = if stride == 6 { 48 } else { 96 }
+            let weights = samples(2 * c * c * 2 * stride, 67)
+            let bias = samples(c, 68)
+            let gather = Filter.transposed(weights, bias, 2 * c, 2 * stride)
+            let phases = upsample_filter(weights, bias, 2 * c, stride)
+            for rows in [1u64, 7, 18] {
+                let x = samples(rows * 2 * c, 69)
+                let want = gather.transpose(x, stride, stride / 2, 0, 1)
+                for threads in [1u64, 3, 8] {
+                    let y = upsample(phases, x, threads, voice.Stop.new())
+                    let pad = c * stride / 2
+                    assert identical(want, y.view_of()[pad..y.len() - pad])
+                }
+            }
+        }
+    }
+}

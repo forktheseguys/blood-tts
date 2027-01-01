@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace app.stages_sound
+
+priv fn save(path: str, values: [f32]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.bytes.Bytes.with_capacity(values.len() * 4)
+    for v in values { bytes.push_u32_le(v.to_bits()) }
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+// Only the inputs upstream of F0, plus style and recorded noise, are read.
+priv fn trace(w: voice.net.SoundSide, f: voice.Tensors, engine: str, path: str)
+    needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, voice.ModelError, voice.BadNoise } {
+    let style = f.f32("style")?
+    let durations: Vec<u64> = []
+    for d in f.f32("$engine.durations")? { durations.push(d.to_u64()) }
+    let plan = voice.Plan {
+        durations
+        prosody: f.f32("$engine.prosody")?.to_vec()
+        text: f.f32("$engine.text")?.to_vec()
+    }
+    let frames = w.decode(plan, style, 8)?
+    save("$path.f0", frames.f0)?
+    save("$path.energy", frames.energy)?
+    save("$path.coarse", frames.coarse)?
+    let given = voice.Noise.given(f.f32("noise")?, f.f32("phases")?)?
+    let wave = w.wave(frames.coarse, frames.f0, style, move given, 8)?
+    save("$path.waveform", wave)?
+    let seeded = w.render(plan, style, voice.Noise.seeded(2718), 8)?
+    save("$path.seeded", seeded)?
+}
+
+pub fn main() fails { std.sys.IoError, voice.ModelError, voice.BadNoise } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() < 5 { fail voice.ModelError.Invalid("weights, fixtures, engine, output and case names required") }
+        let w = voice.net.SoundSide.new(voice.Tensors.open(args[0])?, 8)?
+        for i in 4..args.len() {
+            let f = voice.Tensors.open(std.path.join(args[1], args[i]))?
+            trace(w, f, args[2], std.path.join(args[3], args[i]))?
+        }
+    }
+}

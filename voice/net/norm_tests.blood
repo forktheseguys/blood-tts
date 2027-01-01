@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn compare_norm(rows: u64, channels: u64, instance: bool, eps: f32, affine: bool)
+    needs { std.tasks.Tasks } {
+    let x = samples(rows * channels, 33)
+    if eps < 0.00001 {
+        for v in mut x { v = 100.0 + v * 0.001 }
+    }
+    let scale = samples(if affine { channels } else { 0 }, 55)
+    let bias = samples(if affine { channels } else { 0 }, 77)
+    let first: Vec<f32> = []
+    for threads in [1u64, 2, 4, 8] {
+        let got = if instance { instance_norm(x, channels, scale, bias, eps, threads) }
+            else { layer_norm(x, channels, scale, bias, eps, threads) }
+        assert got.len() == x.len()
+        let count = if instance { rows } else { channels }
+        let groups = if instance { channels } else { rows }
+        for g in 0..groups {
+            let mean: f64 = 0.0
+            for i in 0..count {
+                let j = if instance { i * channels + g } else { g * channels + i }
+                mean += x[j].to_f64()
+            }
+            mean /= count.to_f64()
+            let var: f64 = 0.0
+            for i in 0..count {
+                let j = if instance { i * channels + g } else { g * channels + i }
+                let z = x[j].to_f64() - mean
+                var += z * z
+            }
+            let den = (var / count.to_f64() + eps.to_f64()).sqrt()
+            for i in 0..count {
+                let j = if instance { i * channels + g } else { g * channels + i }
+                let v = (x[j].to_f64() - mean) / den
+                if affine { v = v * scale[j % channels].to_f64() + bias[j % channels].to_f64() }
+                assert close(got[j], v)
+            }
+        }
+        if threads == 1 { first = move got } else { assert identical(first, got) }
+    }
+}
+
+test "instance spans jobs and layer stays local including zero variance and narrow spread" {
+    provide { std.tasks.PoolTasks } {
+        for instance in [false, true] {
+            compare_norm(1, 7, instance, 0.00001, true)
+            compare_norm(17, 1, instance, 0.00001, false)
+            compare_norm(37, 13, instance, 0.000000000001, false)
+            compare_norm(2051, 49, instance, 0.00001, true)
+            compare_norm(31, 768, instance, 0.00001, true)
+        }
+    }
+}

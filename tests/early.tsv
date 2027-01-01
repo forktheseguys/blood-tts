@@ -1,0 +1,64 @@
+# Review of 9ca0fba: voice, speed, old opening minus file cut (samples), old mel dB, text.
+# Expected: zero splice lag, ≤2.5 dB at matching absolute positions. Dashes denote new inputs.
+eleanor	1.0	-600	10.288	For dinner tonight there is roasted chicken with potatoes, a small green salad, and fresh bread from the bakery.
+eleanor	0.5	-1320	8.399	He had never seen the harbor so quiet, and for a long moment he simply stood there and listened to the water.
+serena	1.0	-360	6.474	Thirty-three thousand people signed the petition in 2024, which cost the city $5.99 for every single page printed.
+iris	1.0	240	4.386	Hmm, I think that the first of these answers is probably wrong, so please check them all once more tonight.
+otis	1.0	-240	3.98	His sister, who lives in Portland, called this morning to say that the package had finally arrived in one piece.
+martha	1.0	240	3.882	From far away the mountains look soft and blue, yet up close they are nothing but broken stone and wind.
+otis	1.0	-240	3.788	He had never seen the harbor so quiet, and for a long moment he simply stood there and listened to the water.
+otis	0.5	-240	2.623	"Stop!" he shouted, running after the bus that had just pulled away from the corner with his bag on board.
+otis	1.0	-120	2.519	Your appointment is confirmed for Tuesday, October thirteenth, at three forty-five in the afternoon with Doctor Lee.
+otis	1.0	120	2.304	Scientists have found that even short walks after lunch can improve both memory and mood for several hours.
+eleanor	1.0	-120	2.252	From far away the mountains look soft and blue, yet up close they are nothing but broken stone and wind.
+otis	1.0	120	2.244	Honestly, I had no idea that the meeting was moved to Friday, so I waited in the lobby for almost an hour.
+serena	1.0	120	2.036	However, the committee decided that every proposal had to be reviewed again before the end of the month.
+max	1.0	-120	1.969	Hmm, I think that the first of these answers is probably wrong, so please check them all once more tonight.
+otis	0.5	-120	1.951	She whispered softly that nobody should move until the lights came back on in the old theater downstairs.
+eleanor	0.5	-120	1.806	She whispered softly that nobody should move until the lights came back on in the old theater downstairs.
+iris	0.5	120	1.774	She whispered softly that nobody should move until the lights came back on in the old theater downstairs.
+otis	0.5	-120	1.656	However, the committee decided that every proposal had to be reviewed again before the end of the month.
+serena	0.5	-120	1.595	He had never seen the harbor so quiet, and for a long moment he simply stood there and listened to the water.
+max	1.0	-120	1.521	He had never seen the harbor so quiet, and for a long moment he simply stood there and listened to the water.
+martha	0.5	-120	1.445	"Stop!" he shouted, running after the bus that had just pulled away from the corner with his bag on board.
+max	0.5	-120	1.274	However, the committee decided that every proposal had to be reviewed again before the end of the month.
+eleanor	1	-	-	For breakfast tomorrow please bring a dozen eggs, some butter, and a loaf of bread from the farm.
+otis	1	-	-	He had never seen the valley so green, and every tree along the road was covered in tiny buds.
+otis	1	-	-	Honestly, the first two chapters of the book were a little slow but the ending was worth the wait.
+iris	1	-	-	Hmm, I wonder if we should take the shorter trail or follow the river all the way to the old mill.
+otis	1	-	-	His mother was already sitting by the fire when he came in from the garden carrying the last apples.
+martha	1	-	-	From the top of the hill you can see the church and all of the houses that stand beside the lake.
+max	1	-	-	Your order will be ready on Thursday afternoon, so please stop by the front desk before you leave.
+otis	1	-	-	Scientists are looking for a way to grow more food with less water during the dry summer months.
+serena	1	-	-	However, the bridge is open only to people walking or riding a bicycle between the two islands.
+iris	1	-	-	She spoke so softly that nobody at the back of the room heard the question or raised their hand.
+eleanor	1	-	-	After the storm passed, we went outside and found a little bird hiding under the steps by the door.
+otis	1	-	-	My brother likes to spend the last few hours of Sunday afternoon fixing old clocks in the basement.
+otis	1	-	-	When I got to the station the train was already there and the man in the blue coat was waving at me.
+iris	1	-	-	There was a long line outside the theater, although the doors would not open for another hour.
+otis	1	-	-	Please make sure you turn off all the lights and close the windows before you go upstairs tonight.
+martha	1	-	-	Every year we plant a row of beans behind the shed and give the neighbors whatever we cannot eat.
+max	1	-	-	Could you tell me where to catch the bus that goes past the museum and stops near the market square?
+otis	1	-	-	By the time we reached the village, the narrow streets were empty and all the shops had closed.
+serena	1	-	-	The cat was asleep on the kitchen table with one paw resting on the corner of the morning paper.
+iris	1	-	-	Before the visitors arrive there is just enough time to put the flowers in a vase and make some tea.
+eleanor	1	-	-	If you need to change your plans, call the office before noon and speak to someone on the team.
+otis	1	-	-	A few minutes later the pilot told us to look out the windows on the left side of the plane.
+otis	1	-	-	We used to meet for lunch on the first Friday of each month at a quiet cafe close to the park.
+iris	1	-	-	I would like to know how much it will cost to replace both of the tires on my old red bicycle.
+otis	1	-	-	At the end of the show the children stood up and sang the last song again for their grandparents.
+martha	1	-	-	Our new neighbor has a small brown dog that loves to chase tennis balls across the empty field.
+max	1	-	-	Some of the best ideas for the project came from people who had never worked in a school before.
+otis	1	-	-	On the way to work I stopped to help a woman carry her bags across the street to the bus stop.
+serena	1	-	-	Next week the library will stay open until nine so that students can study for their final exams.
+iris	1	-	-	All we could hear was the sound of the rain on the roof and the wind blowing through the pine trees.
+eleanor	1	-	-	The letter was written in black ink on a single sheet of paper and signed by everyone in the class.
+otis	1	-	-	For the next few days we will be working from home while the painters finish the hallway downstairs.
+otis	1	-	-	Do you remember the name of the restaurant where we had that wonderful soup last winter in Boston?
+iris	1	-	-	It took a little longer than expected to get the car out of the mud and back onto the road.
+otis	1	-	-	As soon as the sun came out the children ran down to the beach to look for shells in the wet sand.
+martha	1	-	-	Nobody seemed to notice the small white boat that sailed into the harbor just before the race began.
+max	1	-	-	Three weeks ago we decided to move the desk closer to the window so we could see the birds outside.
+otis	1	-	-	After dinner the family gathered around the table to look through a box of old letters and pictures.
+serena	1	-	-	You can leave the spare key in the blue bowl by the front door if I am not back when you arrive.
+iris	1	-	-	While the cake is in the oven, wash the berries and set a few of the nicest ones aside for later.

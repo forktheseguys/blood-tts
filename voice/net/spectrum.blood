@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Real, non-redundant DFT, with the periodic Hann window folded in.
+priv struct Basis {
+    priv re: Vec<f32>
+    priv im: Vec<f32>
+    priv square: Vec<f32>
+}
+
+priv fn hann_basis() -> Basis {
+    let re = Vec.filled<f32>(220, 0.0)
+    let im = Vec.filled<f32>(220, 0.0)
+    let square = Vec.filled<f32>(20, 0.0)
+    for n in 0..20 {
+        let angle = n.to_f64() * 6.283185307179586 / 20.0
+        let w = 0.5 - 0.5 * angle.cos()
+        square[n] = (w * w).to_f32()
+        for k in 0..11 {
+            let theta = angle * k.to_f64()
+            re[k * 20 + n] = (w * theta.cos()).to_f32()
+            if k != 0 && k != 10 { im[k * 20 + n] = (-w * theta.sin()).to_f32() }
+        }
+    }
+    Basis { re, im, square }
+}
+
+priv fn spectrum(x: [f32], threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let basis = hann_basis()
+    let frames = x.len() / 5 + 1
+    let padded = Vec.with_capacity<f32>(x.len() + 20)
+    for i in 0..10 { padded.push(x[10 - i]) }
+    for i in 0..x.len() {
+        if i % 16384 == 0 && stop.requested() { return [] }
+        padded.push(x[i])
+    }
+    for i in 0..10 { padded.push(x[x.len() - 2 - i]) }
+    let out = Vec.filled<f32>(frames * 22, 0.0)
+    let size = work_rows(frames, threads)
+    parallel_rows(mut out, size * 22) { job, mut dst =>
+        for t in 0..dst.len() / 22 {
+            if t % 256 == 0 && stop.requested() { break }
+            for k in 0..11 {
+                let r: f32 = 0.0
+                let i: f32 = 0.0
+                for n in 0..20 {
+                    let v = padded[5 * (job * size + t) + n]
+                    r += basis.re[k * 20 + n] * v
+                    i += basis.im[k * 20 + n] * v
+                }
+                dst[22 * t + k] = (r * r + i * i).sqrt()
+                dst[22 * t + 11 + k] = if i == 0.0 {
+                    if r < 0.0 { 3.14159265 } else { 0.0 }
+                } else { i.atan2(r) }
+            }
+        }
+    }
+    out
+}
+
+// Input: eleven magnitudes followed by eleven phase angles in radians.
+priv fn overlap_add(bins: [f32], threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let basis = hann_basis()
+    let frames = bins.len() / 22
+    let count = (frames - 1) * 5
+    // Split the output, not the sum. Every job gathers its own halo of
+    // three preceding frames so overlap order is invariant at boundaries.
+    let y = Vec.filled<f32>(count, 0.0)
+    let size = work_rows(frames - 1, threads) * 5
+    parallel_rows(mut y, size) { job, mut dst =>
+        let env = Vec.filled<f32>(dst.len(), 0.0)
+        let lo = job * size + 10
+        let hi = lo + dst.len()
+        let first = std.num.max(3u64, lo / 5) - 3
+        for t in first..std.num.min(frames, hi / 5) {
+            if (t - first) % 256 == 0 && stop.requested() { break }
+            let start = std.num.max(lo, t * 5) - t * 5
+            let end = std.num.min(20u64, hi - t * 5)
+            for k in 0..11 {
+                let gain: f32 = if k == 0 || k == 10 { 0.05 } else { 0.1 }
+                let mag = bins[t * 22 + k] * gain
+                let angle = bins[t * 22 + k + 11]
+                let r = mag * angle.cos()
+                let i = mag * angle.sin()
+                for n in start..end {
+                    dst[t * 5 + n - lo] += r * basis.re[k * 20 + n] + i * basis.im[k * 20 + n]
+                }
+            }
+            for n in start..end { env[t * 5 + n - lo] += basis.square[n] }
+        }
+        for s in 0..dst.len() {
+            if s % 16384 == 0 && stop.requested() { break }
+            dst[s] /= env[s]
+        }
+    }
+    y
+}

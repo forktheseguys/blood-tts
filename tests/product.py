@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run the shipped instructions and exercise the resulting program, without playback."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+import wave
+
+
+PROGRAM = 'out/blood-tts'
+MODEL = Path('models/kitten')
+HELLO = 'Hello there.'
+
+
+def run(*args, data=b'', status=0, env=None):
+    p = sp.run([PROGRAM, *args], input=data, capture_output=True, env=env)
+    assert p.returncode == status, (args, p.returncode, p.stderr)
+    if status:
+        assert not p.stdout and p.stderr.endswith(b'.\n') and p.stderr.count(b'\n') == 1, (args, p.stderr)
+        return p.stderr.decode()
+    assert not p.stderr, (args, p.stderr)
+    return p.stdout
+
+
+def options():
+    missing = dict(os.environ, BLOOD_TTS_MODEL='absent')
+    help_text = run('--help', env=missing).decode()
+    for flag in ('-o FILE', '--voice NAME', '--speed', '--threads', '--model', '--voices', '--help',
+                 '--version', '0.5', '24 kHz', 'little-endian', 'standard input', 'BLOOD_TTS_MODEL'):
+        assert flag in help_text, flag
+    assert run('--version', env=missing).startswith(b'blood-tts 0.')
+    assert 'model' in run(HELLO, status=1, env=missing).lower()
+    assert 'model' in run('--model', 'absent', HELLO, status=1).lower()
+    voices = json.loads((MODEL / 'config.json').read_text())['voices']['en']
+    listing = run('--model', MODEL, '--voices', env=missing).decode().splitlines()
+    assert len(voices) == 10 and listing == [v['name'] + '\t' + v['description'] for v in voices]
+    error = run('--voice', 'Nobody', HELLO, status=2)
+    assert 'voice' in error.lower() and all(v['name'] in error for v in voices), error
+    for speed in ('', 'bad', '--3', '2.0000001', '0.499999999', 'NaN', 'inf', '-2', '.49', '0', '2.1', '1x', '1e9999'):
+        error = run('--speed', speed, HELLO, status=2)
+        assert 'speed' in error.lower() and '0.5' in error and '2' in error, error
+    for args in (['--unknown'], ['--threads', '0'], ['--model'], ['-o'], ['--speed'], ['--voice']):
+        run(*args, status=2)
+    print('D9: model selection, help, version, ten voices, unknown voice and invalid rates')
+
+
+def damage():
+    # Corrupt only our private install. A low-bit flip in the middle of
+    # the checkpoint usually leaves a perfectly well formed finite tensor.
+    paths = ['config.json', 'english.lex', 'voices_en.npz', 'vocab.json',
+             'g2p/cmu_misaki_us.json', 'g2p/g2p_bart_en_us/config.json',
+             'g2p/g2p_bart_en_us/model.safetensors', 'kitten_tts_2_nano_en.safetensors']
+    for name in paths:
+        path = MODEL / name
+        assert not path.is_symlink() and path.stat().st_nlink == 1, path
+        with path.open('r+b') as file:
+            end = file.seek(0, 2)
+            pos = end // 2
+            file.seek(pos)
+            byte = file.read(1)[0]
+            file.seek(pos)
+            file.write(bytes([byte ^ 1]))
+            file.flush()
+            try:
+                assert 'model' in run(HELLO, status=1).lower(), name
+                if name == 'config.json':
+                    run('--voices', status=1)
+            finally:
+                file.seek(pos)
+                file.write(bytes([byte]))
+            file.seek(end - 1)
+            last = file.read(1)
+            file.truncate(end - 1)
+            try:
+                assert 'model' in run(HELLO, status=1).lower(), name
+            finally:
+                file.seek(end - 1)
+                file.write(last)
+    print('D9: single-bit damage and truncation in all eight installed files')
+
+
+def input_output(pcm):
+    for text in ('', '  ', '👋🏽', '...', '?!'):
+        assert 'text' in run(text, status=2).lower()
+        assert 'text' in run(data=text.encode(), status=2).lower()
+        assert 'text' in run('-o', 'empty.wav', text, status=2).lower()
+    assert not Path('empty.wav').exists()
+    for path in ('absent/no.wav', '.'):
+        assert 'output' in run('-o', path, HELLO, status=1).lower()
+    assert run('-o', '-', '--', HELLO) == pcm == run('--threads', '1', HELLO)
+    assert len(run('--speed', '0.5', HELLO)) > len(pcm) > len(run('--speed', '2', HELLO))
+    assert run('--voice', 'iRiS', HELLO) == run('--voice', 'Hushed museum guide (female)', HELLO) != pcm
+    master, slave = os.openpty()
+    try:
+        os.set_blocking(slave, False)
+        p = sp.run([PROGRAM, HELLO], stdout=slave, stderr=sp.PIPE)
+        assert p.returncode == 2 and b'-o' in p.stderr and p.stderr.count(b'\n') == 1, p
+    finally:
+        os.close(slave)
+        os.close(master)
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        for args in ([HELLO], ['--voices']):
+            p = sp.run([PROGRAM, *args], stdout=write, stderr=sp.PIPE)
+            assert p.returncode == 0 and not p.stderr, p
+    finally:
+        os.close(write)
+    print('D9: empty input, unwritable output, PCM, rates, terminal guard and quiet closed pipe')
+
+
+def wav(path):
+    with wave.open(path) as f:
+        assert (f.getframerate(), f.getnchannels(), f.getsampwidth()) == (24000, 1, 2)
+        pcm = f.readframes(f.getnframes())
+        assert len(pcm) == f.getnframes() * 2 and len(pcm) > 24000 and any(pcm), path
+        return pcm
+
+
+def readme():
+    # All commands are complete single lines. A new fence must not go untested.
+    text = Path('README.md').read_text()
+    blocks = re.findall(r'^```sh\n(.*?)^```$', text, re.M | re.S)
+    assert blocks and text.count('```') == 2 * len(blocks), 'Expected only shell blocks'
+    shown = []
+    for block in blocks:
+        for command in block.splitlines():
+            if not command.strip():
+                continue
+            print('+', command, flush=True)
+            shown.append(sp.check_output(['sh', '-ec', command], stdin=sp.DEVNULL))
+    for flag in ('--help', '--version', '--voices'):
+        assert run(flag) in shown, flag
+    pcm = wav('hello.wav')
+    assert len(pcm) == 23160 * 2 and Path('hello.pcm').read_bytes() == pcm
+    assert wav('train.wav') == run('--voice', 'Iris', '--speed', '1.1', 'The next train leaves at 3:45pm.')
+    print('README: installed pinned model, built program and ran commands; WAV and stdin stream agree')
+    examples = sorted(path for path in Path('examples').rglob('*') if path.is_file())
+    assert Path('examples/speak.blood') in examples
+    for path in examples:
+        assert path.suffix == '.blood', f'No runner for {path}'
+        binary = f'out/{path.stem}'
+        assert f'{binary} > {path.stem}.pcm' in text
+        assert Path(f'{path.stem}.pcm').read_bytes() == pcm, path
+        print('Built and ran example:', path)
+    return pcm
+
+
+def offline(pcm):
+    profile = '(version 1)(allow default)(deny network*)'
+    p = sp.run(['/usr/bin/sandbox-exec', '-p', profile, PROGRAM, '-o', 'offline.wav', HELLO],
+               capture_output=True)
+    assert p.returncode == 0 and not p.stdout and not p.stderr, p
+    assert wav('offline.wav') == pcm
+    print('Offline: sandbox-exec denied network access; identical speech')
+
+
+def main(work, source):
+    # No prebuilt executable, default model or example output may mask a
+    # missing step. Never modify a user's installation when testing damage.
+    root = Path(work) / 'clean checkout'
+    root.mkdir()
+    for name in sp.check_output(['git', 'ls-files', '-z']).decode().split('\0')[:-1]:
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(name, target)
+    os.environ.pop('BLOOD_TTS_MODEL', None)
+    lab = Path(os.environ.pop('BLOOD_TTS_LAB')).resolve()
+    os.environ['PATH'] = str(lab / 'toolchain/v0.0.23') + os.pathsep + os.environ['PATH']
+    os.environ['TMPDIR'] = str(root.parent.resolve())
+    os.environ['BLOOD_TTS_BASE_URL'] = 'file://' + str(Path(source).resolve())
+    os.chdir(root)
+    pcm = readme()
+    options()
+    damage()
+    input_output(pcm)
+    offline(pcm)
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:])

@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "weight norm flattens every trailing dimension and preserves signed gain" {
+    provide { std.tasks.PoolTasks } {
+        for size in [1u64, 3, 5, 11, 33, 1920] {
+            let g = samples(17, 99)
+            let v = samples(g.len() * size, 12)
+            let first: Vec<f32> = []
+            for threads in [1u64, 2, 4, 8] {
+                let got = join_weights(g, v, threads)
+                assert got.len() == v.len()
+                for r in 0..g.len() {
+                    let sum: f64 = 0.0
+                    for i in 0..size {
+                        let a = v[r * size + i].to_f64()
+                        sum += a * a
+                    }
+                    for i in 0..size {
+                        let j = r * size + i
+                        let want = v[j].to_f64() * g[r].to_f64() / sum.sqrt()
+                        assert (got[j].to_f64() - want).abs() <= 0.00001 * want.abs()
+                    }
+                }
+                if threads == 1 { first = move got } else { assert identical(first, got) }
+            }
+        }
+    }
+}

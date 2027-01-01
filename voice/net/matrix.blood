@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// 4 rows x 16 outputs. Reuse each weight load four times. Caller has
+// proved the whole window valid and the products fit the packed buffers.
+@overflow(wrap)
+priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u64) {
+    let step = win.stride * f.inputs
+    let w = f.data.view_of()
+    let o: u64 = 0
+    let p: u64 = 0
+    while o < f.outputs {
+        let a0 = load4(f.bias, o + 0)
+        let b0 = load4(f.bias, o + 4)
+        let c0 = load4(f.bias, o + 8)
+        let d0 = load4(f.bias, o + 12)
+        let a1 = a0
+        let b1 = b0
+        let c1 = c0
+        let d1 = d0
+        let a2 = a0
+        let b2 = b0
+        let c2 = c0
+        let d2 = d0
+        let a3 = a0
+        let b3 = b0
+        let c3 = c0
+        let d3 = d0
+        for k in 0..f.kernel {
+            let base = start + k * win.dilation * f.inputs
+            for i in 0..f.inputs / 4 {
+                let tile = w[p..p + 64]
+                let v0 = load4(x, base + i * 4)
+                let v1 = load4(x, base + i * 4 + step)
+                let v2 = load4(x, base + i * 4 + 2 * step)
+                let v3 = load4(x, base + i * 4 + 3 * step)
+                for lane in 0..4 {
+                    let wa = load4(tile, lane * 16 + 0)
+                    let wb = load4(tile, lane * 16 + 4)
+                    let wc = load4(tile, lane * 16 + 8)
+                    let wd = load4(tile, lane * 16 + 12)
+                    let x0 = splat(std.simd.f32x4.lane(v0, lane))
+                    a0 = madd(x0, wa, a0)
+                    b0 = madd(x0, wb, b0)
+                    c0 = madd(x0, wc, c0)
+                    d0 = madd(x0, wd, d0)
+                    let x1 = splat(std.simd.f32x4.lane(v1, lane))
+                    a1 = madd(x1, wa, a1)
+                    b1 = madd(x1, wb, b1)
+                    c1 = madd(x1, wc, c1)
+                    d1 = madd(x1, wd, d1)
+                    let x2 = splat(std.simd.f32x4.lane(v2, lane))
+                    a2 = madd(x2, wa, a2)
+                    b2 = madd(x2, wb, b2)
+                    c2 = madd(x2, wc, c2)
+                    d2 = madd(x2, wd, d2)
+                    let x3 = splat(std.simd.f32x4.lane(v3, lane))
+                    a3 = madd(x3, wa, a3)
+                    b3 = madd(x3, wb, b3)
+                    c3 = madd(x3, wc, c3)
+                    d3 = madd(x3, wd, d3)
+                }
+                p += 64
+            }
+            // Some layers have two extra input channels. Reuse each tail
+            // weight across all four rows too, without reading past a row.
+            for i in f.inputs / 4 * 4..f.inputs {
+                let wa = load4(w, p)
+                let wb = load4(w, p + 4)
+                let wc = load4(w, p + 8)
+                let wd = load4(w, p + 12)
+                let x0 = splat(x[base + i])
+                let x1 = splat(x[base + i + step])
+                let x2 = splat(x[base + i + 2 * step])
+                let x3 = splat(x[base + i + 3 * step])
+                a0 = madd(x0, wa, a0)
+                b0 = madd(x0, wb, b0)
+                c0 = madd(x0, wc, c0)
+                d0 = madd(x0, wd, d0)
+                a1 = madd(x1, wa, a1)
+                b1 = madd(x1, wb, b1)
+                c1 = madd(x1, wc, c1)
+                d1 = madd(x1, wd, d1)
+                a2 = madd(x2, wa, a2)
+                b2 = madd(x2, wb, b2)
+                c2 = madd(x2, wc, c2)
+                d2 = madd(x2, wd, d2)
+                a3 = madd(x3, wa, a3)
+                b3 = madd(x3, wb, b3)
+                c3 = madd(x3, wc, c3)
+                d3 = madd(x3, wd, d3)
+                p += 16
+            }
+        }
+        let left = f.outputs - o
+        put(mut dst, at + o, left, a0, b0, c0, d0)
+        put(mut dst, at + o + 1 * f.outputs, left, a1, b1, c1, d1)
+        put(mut dst, at + o + 2 * f.outputs, left, a2, b2, c2, d2)
+        put(mut dst, at + o + 3 * f.outputs, left, a3, b3, c3, d3)
+        o += 16
+    }
+}

@@ -1,0 +1,22 @@
+[
+{"text": "Hello there.", "key": "eleanor", "speed": 1.0, "phones": "həlˈO ðˈɛɹ.", "durations": [14, 3, 2, 2, 3, 3, 3, 2, 2, 5, 6, 3, 3, 4]},
+{"text": "Wait!", "key": "iris", "speed": 1.3, "phones": "wˈAt!", "durations": [12, 2, 2, 4, 5, 3, 2, 3]},
+{"text": "Where is my red hat?", "key": "max", "speed": 0.8, "phones": "wˌɛɹ ɪz mI ɹˈɛd hˈæt?", "durations": [22, 2, 2, 6, 9, 5, 4, 4, 4, 5, 10, 5, 2, 2, 5, 7, 6, 3, 3, 5, 5, 4, 4, 3]},
+{"text": "Please put the blue bowl by the window.", "key": "otis", "speed": 1.0, "phones": "plˈiz pˌʊt ðə blˈu bˈOl bI ðə wˈɪndO.", "durations": [22, 2, 2, 2, 3, 3, 2, 2, 1, 1, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 1, 2, 3, 2, 2, 3, 2, 2, 2, 1, 2, 2, 1, 1, 3, 5, 7, 4, 4, 6]},
+{"text": "The glass fell twice.", "key": "eleanor", "speed": 1.3, "phones": "ðə ɡlˈæs fˈɛl twˈIs.", "durations": [11, 2, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2]},
+{"text": "Someone moved the piano.", "key": "iris", "speed": 0.8, "phones": "sˈʌmwˌʌn mˈuvd ðə piˈænO.", "durations": [16, 2, 1, 2, 2, 2, 1, 1, 2, 2, 1, 2, 3, 2, 1, 2, 1, 1, 3, 4, 4, 2, 2, 7, 9, 5, 4, 5]},
+{"text": "Did you hear the owl last night?", "key": "max", "speed": 1.0, "phones": "dˈɪd ju hˈɪɹ ði ˈWl lˈæst nˈIt?", "durations": [15, 2, 2, 2, 2, 3, 3, 5, 3, 2, 2, 2, 2, 3, 3, 5, 4, 3, 5, 3, 3, 2, 2, 3, 2, 2, 3, 2, 3, 4, 4, 4, 3, 3]},
+{"text": "Go on.", "key": "otis", "speed": 1.3, "phones": "ɡˌO ˌɔn.", "durations": [11, 2, 2, 2, 2, 2, 3, 6, 3, 2, 3]},
+{"text": "Take your time.", "key": "eleanor", "speed": 0.8, "phones": "tˈAk jʊɹ tˈIm.", "durations": [19, 2, 3, 2, 2, 2, 2, 2, 3, 4, 3, 3, 6, 9, 5, 4, 4]},
+{"text": "Bring tea.", "key": "iris", "speed": 1.0, "phones": "bɹˈɪŋ tˈi.", "durations": [11, 2, 1, 2, 2, 2, 2, 2, 4, 7, 4, 3, 4]},
+{"text": "Why not?", "key": "max", "speed": 1.3, "phones": "wˌI nˌɑt?", "durations": [18, 3, 5, 13, 5, 2, 3, 7, 5, 3, 3, 4]},
+{"text": "The apple fell on the grass.", "key": "otis", "speed": 0.8, "phones": "ði ˈæpᵊl fˈɛl ˌɔn ðə ɡɹˈæs.", "durations": [22, 4, 3, 4, 2, 3, 4, 3, 4, 4, 2, 2, 3, 3, 2, 2, 1, 1, 1, 2, 2, 3, 3, 3, 4, 6, 8, 5, 4, 6]},
+{"text": "She paid $5.99.", "key": "eleanor", "speed": 1.0, "phones": "ʃˌi pˈAd fˈIv dˈɑləɹz ænd nˈIndinˌIn sˈɛnts.", "durations": [19, 2, 2, 2, 2, 2, 2, 3, 3, 4, 2, 2, 3, 2, 2, 2, 2, 2, 3, 2, 3, 3, 3, 1, 1, 1, 3, 2, 2, 2, 2, 3, 3, 3, 2, 3, 3, 2, 2, 2, 2, 3, 3, 7, 4, 4, 7]},
+{"text": "Call me at 3:45pm.", "key": "iris", "speed": 1.3, "phones": "kˈɔl mˌi æt θɹˈi fˌɔɹTifˈIv pˌiˈɛm.", "durations": [12, 2, 2, 1, 1, 1, 1, 1, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 4, 3, 3, 3]},
+{"text": "I have 12 cats.", "key": "max", "speed": 0.8, "phones": "ˌI hæv twˈɛlv kˈæts.", "durations": [22, 5, 4, 3, 3, 4, 5, 4, 4, 2, 2, 3, 4, 4, 4, 3, 4, 4, 4, 6, 4, 4, 4]},
+{"text": "The FBI found it.", "key": "otis", "speed": 1.0, "phones": "ði ˌɛfbˌiˈI fˈWnd ɪt.", "durations": [15, 2, 2, 2, 1, 2, 3, 2, 2, 3, 3, 2, 3, 2, 2, 2, 2, 2, 2, 3, 6, 3, 3, 5]},
+{"text": "We live in a yellow house.", "key": "eleanor", "speed": 1.3, "phones": "wˌi lˈɪv ɪn ɐ jˈɛlO hˈWs.", "durations": [10, 1, 2, 2, 2, 1, 1, 2, 2, 2, 1, 1, 2, 1, 2, 2, 1, 2, 3, 2, 2, 2, 2, 4, 4, 2, 2, 2]},
+{"text": "The wind is cold today.", "key": "iris", "speed": 0.8, "phones": "ðə wˈɪnd ɪz kˈOld tədˈA.", "durations": [14, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 3, 4, 2, 5, 8, 5, 4, 6]},
+{"text": "Dr. Smith came home.", "key": "max", "speed": 1.0, "phones": "dˈɑktəɹ smˈɪθ kˈAm hˈOm.", "durations": [17, 2, 2, 2, 3, 2, 2, 3, 3, 3, 2, 2, 3, 4, 3, 2, 2, 3, 2, 2, 2, 2, 5, 6, 4, 3, 4]},
+{"text": "Meet me in Qzxurponk.", "key": "otis", "speed": 1.3, "phones": "mˈit mˌi ɪn ksksˈɜɹpˌɔŋk.", "durations": [12, 1, 2, 2, 1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 3, 2, 2, 2, 5, 3, 3, 5]}
+]

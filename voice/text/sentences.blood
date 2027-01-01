@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+pub struct Sentence {
+    pub words: str
+    pub paragraph_end: bool
+}
+
+pub struct Sentences {
+    priv tokens: Vec<Token>
+    priv gap: bool
+    priv newline: bool
+    priv cr: bool
+    priv boundary: u64
+}
+
+pub fn Sentences.new() -> Sentences {
+    Sentences { tokens: [], gap: true, newline: false, cr: false, boundary: 0 }
+}
+
+// A mark and any attached closing quotes belong to the same sentence.
+priv fn mark_end(t: [Token]) -> u64 {
+    let end = t.len()
+    while end != 0 && adjacent(t, end - 1) && tok(t, end - 1) is "\"" | "'" | ")" { end -= 1 }
+    end
+}
+
+priv fn ends_sentence(t: [Token], next: str) -> bool {
+    let end = mark_end(t)
+    if end == 0 { return false }
+    let mark = tok(t, end - 1)
+    let lower = alphabetic(next) && !capital(next)
+    if mark is "!" | "?" { return !(end < t.len() && lower) }
+    if lower || end < 2 { return false }
+    if mark == "…" { return true }
+    if mark != "." { return false }
+    let word = tok(t, end - 2)
+    // A leading list label such as 2. or 5.1. stays with its item.
+    if numeric(word) && word.len() <= 2 && (end == 2 || end == 4 && dotted_number(t, 1) && numeric(tok(t, 0))) { return false }
+    if word.len() == 1 && alphabetic(word) {
+        if !roman(t, end - 2).is_empty() { return true }
+        if end >= 4 && tok(t, end - 3) == "." && std.text.eq_ignore_ascii_case(word, "m") &&
+            std.text.ascii_lower_str(tok(t, end - 4)) is "a" | "p" { return starts_sentence(next) }
+        return false
+    }
+    let key = std.text.ascii_lower_str(word)
+    if key is "no" | "nos" && numeric(next) { return false }
+    if key is "st" | "etc" || key == "dr" && street_suffix(t, end - 2) { return starts_sentence(next) }
+    if end >= 3 && numeric(tok(t, end - 3)) && (key == "sq" || !unit_name(word, false).is_empty()) {
+        return starts_sentence(next)
+    }
+    if abbreviation_at(t, end - 2, next).is_empty() { return true }
+    // A title introduces a name, even when it looks like a sentence starter.
+    if key is "apt" | "mr" | "mrs" | "ms" | "dr" | "drs" | "prof" | "rev" | "hon" | "gen" | "capt" | "lt" | "col" |
+        "sgt" | "cpl" | "maj" | "cmdr" | "adm" | "sen" | "gov" | "rep" | "pres" | "mt" | "ft" | "vs" |
+        "det" | "pvt" | "fr" | "supt" | "atty" | "cf" { return false }
+    starts_sentence(next)
+}
+
+// Remember the cut, not the piece that contained it. Only a *spoken* next
+// token settles it: a silent tail such as ":)" cannot start a new paragraph.
+priv fn resolve(mut stream: Sentences, mut batch: Vec<Sentence>) {
+    let cut = stream.boundary
+    let n = stream.tokens.len()
+    if cut == 0 || cut == n { return }
+    let next = tok(stream.tokens, n - 1)
+    // An equals sign can still become a silent divider. Wait for its operand.
+    if next == "=" { return }
+    if !alphabetic(next) && !numeric(next) {
+        let (spoken, _) = read_token(stream.tokens, n - 1)
+        if !alphabetic(spoken) { return }
+    }
+    stream.boundary = 0
+    if !ends_sentence(stream.tokens[..cut], next) { return }
+    let words = render(stream.tokens[..cut])
+    if !words.is_empty() { batch.push(Sentence { words, paragraph_end: false }) }
+    let tail: Vec<Token> = []
+    for i in cut..n {
+        tail.push(Token { raw: tok(stream.tokens, i), gap: !adjacent(stream.tokens, i) })
+    }
+    stream.tokens = move tail
+}
+
+priv fn end_paragraph(mut stream: Sentences, mut batch: Vec<Sentence>) {
+    resolve(mut stream, mut batch)
+    if stream.boundary != 0 { stream.tokens.truncate(stream.boundary) }
+    stream.boundary = 0
+    let words = render(stream.tokens)
+    stream.tokens.clear()
+    if !words.is_empty() { batch.push(Sentence { words, paragraph_end: true }) }
+}
+
+/// Returns completed sentences; the next word may still be incomplete.
+pub fn Sentences.feed(mut stream: Sentences, piece: str,
+    stop: voice.Stop = voice.Stop.new()) -> Vec<Sentence> {
+    let batch: Vec<Sentence> = []
+    for c: u32 in piece.chars() {
+        if stop.requested() { break }
+        let s = fold_input(c)
+        if s.is_empty() { continue }
+        let crlf = stream.cr && s == "\n"
+        stream.cr = s == "\r"
+        if stream.boundary != 0 && !alphabetic(s) { resolve(mut stream, mut batch) }
+        if s is " " | "\n" | "\r" {
+            if !stream.gap && stream.boundary == 0 {
+                let end = mark_end(stream.tokens)
+                if end > 0 && tok(stream.tokens, end - 1) is "." | "!" | "?" | "…" {
+                    stream.boundary = stream.tokens.len()
+                }
+            }
+            stream.gap = true
+            if s != " " && !crlf {
+                if stream.newline { end_paragraph(mut stream, mut batch) }
+                stream.newline = true
+            }
+            continue
+        }
+        // A digit already identifies a numbered label. Don't let a trailing
+        // letter become the lookahead word in e.g. "Fig. 2A".
+        let numbered = stream.boundary != 0 && numeric(s)
+        next_token(mut stream.tokens, move s, stream.gap)
+        if numbered { resolve(mut stream, mut batch) }
+        stream.newline = false
+        stream.gap = false
+    }
+    batch
+}
+
+pub fn Sentences.finish(mut stream: Sentences) -> Vec<Sentence> {
+    let batch: Vec<Sentence> = []
+    end_paragraph(mut stream, mut batch)
+    stream.gap = true
+    stream.newline = false
+    stream.cr = false
+    batch
+}
+
+pub fn sentences(text: str) -> Vec<Sentence> {
+    let stream = Sentences.new()
+    let batch = stream.feed(text)
+    for item in move stream.finish() { batch.push(move item) }
+    batch
+}
+
+/// Apply the length policy *after* G2P so we count phonemes, not English spelling.
+pub struct Utterances { priv pending: str }
+
+pub fn Utterances.new() -> Utterances { Utterances { pending: "" } }
+
+// Return the cut in bytes and the number of symbols inspected. Only inspect
+// one window, even if a single word spans thousands of windows.
+priv fn cut(s: str) -> (u64, u64) {
+    let pos: u64 = 0
+    let clause: u64 = 0
+    let space: u64 = 0
+    let n: u64 = 0
+    for c: u32 in s.chars() {
+        if n == 350 {
+            if c == ' ' { space = pos }
+            if clause != 0 { return (clause, n) }
+            if space != 0 { return (space, n) }
+            return (pos, n)
+        }
+        if c == ' ' { space = pos }
+        pos += std.text.from_scalar(c).len()
+        if c is ',' | ';' | ':' | '—' | '.' | '!' | '?' | '…' { clause = pos }
+        n += 1
+    }
+    (pos, n)
+}
+
+pub fn Utterances.add(mut u: Utterances, phonemes: str, paragraph_end: bool) -> Vec<str> {
+    let result: Vec<str> = []
+    let joined = std.mem.replace(mut u.pending, "")
+    if !joined.is_empty() && !phonemes.is_empty() { joined.push(" ") }
+    joined.push(phonemes)
+    let start: u64 = 0
+    while start < joined.len() {
+        let (size, n) = cut(joined[start..])
+        let part = joined[start..start + size].trim()
+        if n < 25 && !paragraph_end { u.pending = move part }
+        else if !part.is_empty() { result.push(move part) }
+        start += size
+        while start < joined.len() && joined.byte(start) == ' ' { start += 1 }
+    }
+    result
+}
+
+pub fn Utterances.finish(mut u: Utterances) -> Vec<str> { u.add("", true) }

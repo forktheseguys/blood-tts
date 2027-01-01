@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "reflected periodic Hann analysis and overlap-add preserve both edges" {
+    provide { std.tasks.PoolTasks } {
+        let x = Vec.filled<f32>(600, 0.0)
+        x[1] = 1.0
+        x[599] = -0.5
+        let bins = spectrum(x, 8, voice.Stop.new())
+        assert bins.len() == 121 * 22
+        assert (bins[0] - 1.9510565).abs() < 0.00001
+        assert bins[11] == 0.0 && (bins[12] - 3.14159265).abs() < 0.00001
+        let y = overlap_add(bins, 8, voice.Stop.new())
+        assert y.len() == x.len()
+        for i in 0..600 { assert (y[i] - x[i]).abs() < 0.00001 }
+    }
+}

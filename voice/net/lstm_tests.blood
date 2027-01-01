@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn sigmoid_ref(x: f64) -> f64 { 1.0 / (1.0 + (-x).exp()) }
+
+priv fn recurrent_case(rows: u64, inputs: u64, hidden: u64, reverse: bool)
+    needs { std.tasks.Tasks } {
+    let n = 4 * hidden
+    let x = samples(rows * inputs, 9)
+    let w = samples(n * inputs, 10)
+    let r = samples(n * hidden, 11)
+    let b = samples(n, 12)
+    let a = samples(n, 13)
+    let gates = Vec.filled<f64>(n, 0.0)
+    let c = Vec.filled<f64>(hidden, 0.0)
+    let h = Vec.filled<f64>(hidden, 0.0)
+    let want = Vec.filled<f64>(rows * hidden, 0.0)
+    for step in 0..rows {
+        let t = if reverse { rows - 1 - step } else { step }
+        for j in 0..n {
+            let z = b[j].to_f64() + a[j].to_f64()
+            for i in 0..inputs { z += x[t * inputs + i].to_f64() * w[j * inputs + i].to_f64() }
+            for i in 0..hidden { z += h[i] * r[j * hidden + i].to_f64() }
+            gates[j] = z
+        }
+        for i in 0..hidden {
+            c[i] = sigmoid_ref(gates[hidden + i]) * c[i] +
+                sigmoid_ref(gates[i]) * gates[2 * hidden + i].tanh()
+            h[i] = sigmoid_ref(gates[3 * hidden + i]) * c[i].tanh()
+            want[t * hidden + i] = h[i]
+        }
+    }
+    let input = Filter.new(w, b, inputs, 1)
+    let recurrent = Filter.new(r, a, hidden, 1)
+    let first: Vec<f32> = []
+    for threads in [1u64, 2, 4, 8] {
+        let got = lstm(x, input, recurrent, reverse, threads)
+        assert got.len() == want.len()
+        for i in 0..want.len() { assert close(got[i], want[i]) }
+        if threads == 1 { first = move got } else { assert identical(first, got) }
+    }
+}
+
+test "IFGO order both biases and independent initial states in both time directions" {
+    provide { std.tasks.PoolTasks } {
+        for reverse in [false, true] {
+            recurrent_case(1, 3, 5, reverse)
+            recurrent_case(17, 7, 9, reverse)
+            recurrent_case(11, 33, 128, reverse)
+        }
+    }
+}

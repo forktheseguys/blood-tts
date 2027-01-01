@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Validate at load time, before handing any dimensions to the kernels.
+priv fn text_weight(t: voice.Tensors, key: str, dims: [u64]) -> [f32] fails { voice.ModelError } {
+    if !std.slice.eq(t.shape(key)?, dims) { fail .Invalid("wrong shape: $key") }
+    t.f32(key)?
+}
+
+priv fn projection(t: voice.Tensors, key: str, inputs: u64, outputs: u64) -> Filter
+    fails { voice.ModelError } {
+    Filter.new(text_weight(t, "$key.weight", [outputs, inputs])?,
+        text_weight(t, "$key.bias", [outputs])?, inputs, 1)
+}
+
+priv struct TextNorm {
+    priv scale: Vec<f32>
+    priv bias: Vec<f32>
+    priv eps: f32
+}
+
+priv fn text_norm(t: voice.Tensors, key: str, width: u64, eps: f32) -> TextNorm
+    fails { voice.ModelError } {
+    TextNorm {
+        scale: text_weight(t, "$key.weight", [width])?.to_vec()
+        bias: text_weight(t, "$key.bias", [width])?.to_vec()
+        eps
+    }
+}
+
+priv fn normalize_text(norms: TextNorm, x: [f32], threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    layer_norm(x, norms.scale.len(), norms.scale, norms.bias, norms.eps, threads, stop)
+}
+
+// A residual and its layer normalization read just one projected row.
+// Keep them in the job that produced it. Both text widths are multiples of 4.
+priv fn residual_rows(x: [f32], mut dst: [f32], norm: TextNorm, stop: voice.Stop) {
+    let c = norm.scale.len()
+    for t in 0..dst.len() / c {
+        if stop.requested() { return }
+        let at = t * c
+        for i in 0..c / 4 {
+            let j = at + 4 * i
+            store4(load4(dst, j) + load4(x, j), mut dst, j)
+        }
+        let s = stats(dst, at, 1, c, norm.eps, stop)
+        for i in 0..c / 4 {
+            let j = at + 4 * i
+            let v = ((load4(dst, j) - splat(s.hi)) - splat(s.lo)) * splat(s.inv)
+            store4(madd(v, load4(norm.scale, 4 * i), load4(norm.bias, 4 * i)), mut dst, j)
+        }
+    }
+}
+
+// Keep only one score row per worker. The decoder passes just the current
+// query and its prefix of keys; ALBERT and the encoders pass all rows.
+priv fn attend(q: [f32], k: [f32], v: [f32], width: u64, head: u64, threads: u64,
+    stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    let keys = k.len() / width
+    let scale = 1.0 / head.to_f32().sqrt()
+    let n = work_rows(q.len() / width, threads)
+    let y = Vec.filled<f32>(q.len(), 0.0)
+    parallel_rows(mut y, n * width) { job, mut dst =>
+        let scores = Vec.filled<f32>(keys, 0.0)
+        for h in 0..dst.len() / head {
+            if stop.requested() { break }
+            let start = h * head
+            let a = job * n * width + start
+            let b = start % width
+            // Four independent keys share the query. Keep each dot product
+            // in the original lane order, including for the last keys.
+            let row = q[a..a + head]
+            let i: u64 = 0
+            while i + 4 <= keys {
+                let base = i * width + b
+                let s0 = splat(0.0)
+                let s1 = splat(0.0)
+                let s2 = splat(0.0)
+                let s3 = splat(0.0)
+                for g in 0..head / 4 {
+                    let at = base + g * 4
+                    let x = load4(row, g * 4)
+                    s0 = madd(x, load4(k, at), s0)
+                    s1 = madd(x, load4(k, at + width), s1)
+                    s2 = madd(x, load4(k, at + 2 * width), s2)
+                    s3 = madd(x, load4(k, at + 3 * width), s3)
+                }
+                scores[i] = std.simd.f32x4.reduce_add(s0) * scale
+                scores[i + 1] = std.simd.f32x4.reduce_add(s1) * scale
+                scores[i + 2] = std.simd.f32x4.reduce_add(s2) * scale
+                scores[i + 3] = std.simd.f32x4.reduce_add(s3) * scale
+                i += 4
+            }
+            while i < keys {
+                let sum = splat(0.0)
+                for g in 0..head / 4 {
+                    sum = madd(load4(row, g * 4), load4(k, i * width + b + g * 4), sum)
+                }
+                scores[i] = std.simd.f32x4.reduce_add(sum) * scale
+                i += 1
+            }
+            probability(mut scores)
+            // Consecutive groups of values stay in registers over all keys.
+            let c: u64 = 0
+            while c + 16 <= head {
+                let s0 = splat(0.0)
+                let s1 = splat(0.0)
+                let s2 = splat(0.0)
+                let s3 = splat(0.0)
+                for j in 0..keys {
+                    let p = splat(scores[j])
+                    let at = j * width + b + c
+                    let tile = v[at..at + 16]
+                    s0 = madd(p, load4(tile, 0), s0)
+                    s1 = madd(p, load4(tile, 4), s1)
+                    s2 = madd(p, load4(tile, 8), s2)
+                    s3 = madd(p, load4(tile, 12), s3)
+                }
+                store4(s0, mut dst, start + c)
+                store4(s1, mut dst, start + c + 4)
+                store4(s2, mut dst, start + c + 8)
+                store4(s3, mut dst, start + c + 12)
+                c += 16
+            }
+            while c < head {
+                let sum = splat(0.0)
+                for j in 0..keys { sum = madd(splat(scores[j]), load4(v, j * width + b + c), sum) }
+                store4(sum, mut dst, start + c)
+                c += 4
+            }
+        }
+    }
+    y
+}
+
+priv struct Attention {
+    priv query: Filter
+    priv key: Filter
+    priv value: Filter
+    priv out: Filter
+    priv norm: TextNorm
+    priv head: u64
+}
+
+priv fn output_rows(a: Attention, x: [f32], y: [f32], threads: u64, stop: voice.Stop)
+    -> Vec<f32> needs { std.tasks.Tasks } {
+    let c = a.out.outputs
+    let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
+    let out = Vec.filled<f32>(x.len(), 0.0)
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    parallel_rows(mut out, n * c) { job, mut dst =>
+        evaluate_rows(a.out, y, win, job * n, mut dst, stop)
+        residual_rows(x[job * n * c..], mut dst, a.norm, stop)
+    }
+    out
+}
+
+priv fn apply_attention(a: Attention, x: [f32], keys: [f32], values: [f32], threads: u64,
+    stop: voice.Stop) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    let q = a.query.linear(x, threads, stop)
+    let y = attend(q, keys, values, a.query.outputs, a.head, threads, stop)
+    output_rows(a, x, y, threads, stop)
+}
+
+// The attention pass needs the full three matrices. Share one parallel
+// dispatch over their stacked rows, splitting any job that straddles a
+// projection boundary rather than padding the token axis.
+priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice.Stop)
+    -> Vec<f32> needs { std.tasks.Tasks } {
+    let c = q.outputs
+    let rows = x.len() / c
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    let y = Vec.filled<f32>(3 * x.len(), 0.0)
+    let n = (work_rows(3 * rows, threads) + 3) / 4 * 4
+    parallel_rows(mut y, n * c) { job, mut dst =>
+        let at: u64 = 0
+        while at < dst.len() {
+            let row = job * n + at / c
+            let start = row % rows
+            let end = std.num.min(dst.len(), at + (rows - start) * c)
+            if row < rows { evaluate_rows(q, x, win, start, mut dst[at..end], stop) }
+            else if row < 2 * rows { evaluate_rows(k, x, win, start, mut dst[at..end], stop) }
+            else { evaluate_rows(v, x, win, start, mut dst[at..end], stop) }
+            at = end
+        }
+    }
+    y
+}
+
+priv fn self_attention(a: Attention, x: [f32], threads: u64,
+    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let n = x.len()
+    let z = qkv(a.query, a.key, a.value, x, threads, stop)
+    let values = z.view_of()
+    let y = attend(values[..n], values[n..2 * n], values[2 * n..], a.query.outputs, a.head, threads, stop)
+    output_rows(a, x, y, threads, stop)
+}
+
+priv struct FeedForward {
+    priv up: Filter
+    priv down: Filter
+    priv norm: TextNorm
+    priv gelu_new: bool
+}
+
+priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
+    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let c = f.up.inputs
+    let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
+    let out = Vec.filled<f32>(x.len(), 0.0)
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    // No other row reads these activations. Project them back down before
+    // returning the job, without a shared intermediate or a second dispatch.
+    parallel_rows(mut out, n * c) { job, mut dst =>
+        let hidden = Vec.filled<f32>(dst.len() / c * f.up.outputs, 0.0)
+        evaluate_rows(f.up, x, win, job * n, mut hidden, stop)
+        let i: u64 = 0
+        while i < hidden.len() {
+            if i % 4096 == 0 && stop.requested() { return }
+            let z = load4(hidden, i)
+            let y = if f.gelu_new { gelu_new4(z) } else { gelu4(z) }
+            store4(y, mut hidden, i)
+            i += 4
+        }
+        evaluate_rows(f.down, hidden, win, 0, mut dst, stop)
+        residual_rows(x[job * n * c..], mut dst, f.norm, stop)
+    }
+    out
+}

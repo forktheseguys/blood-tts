@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn capital_letters(word: str) -> bool {
+    if word.is_empty() { return false }
+    for i in 0..word.len() {
+        if !std.text.is_ascii_upper(word.byte(i)) { return false }
+    }
+    true
+}
+
+// Letter names from the gold list. Only the last carries primary stress.
+priv fn spell_letters(word: str) -> str {
+    let letters = "ˈA bˈi sˈi dˈi ˈi ˈɛf ʤˈi ˈAʧ ˈI ʤˈA kˈA ˈɛl ˈɛm ˈɛn ˈO pˈi kjˈu ˈɑɹ ˈɛs tˈi jˈu vˈi dˈʌbᵊlju ˈɛks wˈI zˈi".split(" ")
+    let out = ""
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        if !std.text.is_ascii_upper(c) { return "" }
+        let name = letters[c.to_u64() - 65]
+        if i + 1 == word.len() { out.push(name) } else { out.push(name.replace("ˈ", "ˌ")) }
+    }
+    out
+}
+
+priv fn initialism(word: str) -> bool {
+    lex_member(word, " AM US IT ID LA DC OS WHO LED SAT DOE GI MOD BA MA ER DA ")
+}
+
+// A lone uppercase headword can be an initialism. In an uppercase sentence
+// the same spelling is weak evidence: WHO LED US HERE? still has a verb.
+priv fn emphatic_sentence(text: str, parts: Vec<LexPart>) -> bool {
+    if text != std.text.ascii_upper_str(text) { return false }
+    let words: u64 = 0
+    let prose = false
+    for part in parts {
+        if part.key.is_empty() {
+            if part.word is "." | "!" | "?" { prose = true }
+        } else {
+            words += 1
+            if !initialism(part.word) { prose = true }
+        }
+        if words > 1 && prose { return true }
+    }
+    false
+}
+
+priv fn capitals(lex: Lexicon, word: str, tag: u8) -> str {
+    if initialism(word) { return spell_letters(word) }
+    if word.len() > 1 && word.len() <= 64 {
+        let exact = lookup(lex, word, tag, false)
+        if !exact.is_empty() { return stress(exact, true) }
+        let lower = std.text.lower(word)
+        let common = lookup(lex, lower, tag, false)
+        if !common.is_empty() {
+            return stress(common, true)
+        }
+    }
+    spell_letters(word)
+}

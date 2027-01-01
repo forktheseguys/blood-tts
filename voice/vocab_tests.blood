@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+test "tokens include boundaries, Unicode, commas and no unknown symbols" {
+    provide { std.sys.Host } {
+        let vocab = Vocab.open("${model_dir()}/vocab.json")?
+        let want: Vec<u64> = [0, 3, 43, 16, 83, 3, 11, 10, 0]
+        assert vocab.ids("(a ə)🙂\"") == want
+        let empty: Vec<u64> = [0, 10, 0]
+        assert vocab.ids("🙂") == empty
+        assert (try Vocab.open("${model_dir()}/config.json")).is_err()
+    }
+}

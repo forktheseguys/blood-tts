@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+test "plan rows have one duration, 384 prosody and 256 text features per token" {
+    let p = Plan.new(3)
+    assert p.durations.len() == 3
+    assert p.prosody.len() == 1152
+    assert p.text.len() == 768
+}

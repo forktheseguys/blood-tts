@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+/// Weight normalization along the first axis, including for transposed
+/// convolutions. Each g scales one contiguous row of v.
+pub fn join_weights(g: [f32], v: [f32], threads: u64) -> Vec<f32> needs { std.tasks.Tasks } {
+    let width = v.len() / g.len()
+    let n = chunk_rows(g.len(), threads)
+    let w = Vec.filled<f32>(v.len(), 0.0)
+    parallel_rows(mut w, n * width) { job, mut dst =>
+        for t in 0..dst.len() / width {
+            let row = job * n + t
+            let at = row * width
+            let sum: f64 = 0.0
+            let i: u64 = 0
+            while i + 4 <= width {
+                let end = std.num.min(i + 128, width)
+                let acc = splat(0.0)
+                while i + 4 <= end {
+                    let x = load4(v, at + i)
+                    acc = madd(x, x, acc)
+                    i += 4
+                }
+                sum += std.simd.f32x4.reduce_add(acc).to_f64()
+            }
+            while i < width {
+                let x = v[at + i].to_f64()
+                sum += x * x
+                i += 1
+            }
+            if sum == 0.0 { continue }
+            let gain = (g[row].to_f64() / sum.sqrt()).to_f32()
+            i = 0
+            while i + 4 <= width {
+                store4(load4(v, at + i) * splat(gain), mut dst, t * width + i)
+                i += 4
+            }
+            while i < width {
+                dst[t * width + i] = v[at + i] * gain
+                i += 1
+            }
+        }
+    }
+    w
+}

@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "derive missing forms before the CMU fallback" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert inflected(lex, "correcting") == "kəɹˈɛktɪŋ"
+        assert spoken(lex, "upcycling") == "ˈʌpsˌIkᵊlɪŋ"
+        assert spoken(lex, "moonwalked") == "mˈunwˌɔkt"
+        assert spoken(lex, "opened waited wanted") == "ˈOpᵊnd wˈATᵻd wˈɑntᵻd"
+        assert spoken(lex, "dogs cats sandwiches") == "dˈɔɡz kˈæts sˈændwˌɪʧᵻz"
+    }
+}
+
+test "a full CMU possessive precedes a derived CMU form" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "Kevin's Paul's James's") == "kˈɛvɪnz pˈɔlz ʤˈAmzᵻz"
+    }
+}
+
+test "derive silent e and flap after a vowel or r" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "rated gated plated fated") == "ɹˈATᵻd ɡˈATᵻd plˈATᵻd fˈATᵻd"
+        assert spoken(lex, "retweeting upvoting underwriting spotlighting") == "ɹitwˈiTɪŋ ˈʌpvˌOTɪŋ ˈʌndəɹɹˌITɪŋ spˈɑtlˌITɪŋ"
+        assert spoken(lex, "aborted parted ported retorted") == "əbˈɔɹTᵻd pˈɑɹTᵻd pˈɔɹTᵻd ɹətˈɔɹTᵻd"
+    }
+}

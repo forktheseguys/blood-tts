@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+@derive(Copy)
+priv struct Window {
+    priv stride: u64
+    priv pad: u64
+    priv dilation: u64
+    priv reverse: bool
+}
+
+pub fn Filter.conv(f: Filter, x: [f32], stride: u64, pad: u64, dilation: u64,
+    threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32> needs { std.tasks.Tasks } {
+    let limit = x.len() / f.inputs + 2 * pad
+    let span = dilation * (f.kernel - 1) + 1
+    if limit < span { return [] }
+    let rows = (limit - span) / stride + 1
+    let win = Window { stride, pad, dilation, reverse: false }
+    evaluate(f, x, win, rows, threads, stop)
+}
+
+priv fn evaluate(f: Filter, x: [f32], win: Window, rows: u64, threads: u64, stop: voice.Stop) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    let y = Vec.filled<f32>(rows * f.outputs, 0.0)
+    evaluate_into(f, x, win, mut y, threads, stop)
+    y
+}
+
+priv fn evaluate_into(f: Filter, x: [f32], win: Window, mut y: Vec<f32>, threads: u64, stop: voice.Stop)
+    needs { std.tasks.Tasks } {
+    let rows = y.len() / f.outputs
+    let n = (work_rows(rows, threads) + 3) / 4 * 4
+    parallel_rows(mut y, n * f.outputs) { job, mut dst =>
+        evaluate_rows(f, x, win, job * n, mut dst, stop)
+    }
+}
+
+priv fn evaluate_rows(f: Filter, x: [f32], win: Window, first: u64, mut dst: [f32], stop: voice.Stop) {
+    let t = first
+    let end = t + dst.len() / f.outputs
+    let at: u64 = 0
+    while t < end {
+        if stop.requested() { break }
+        let start = t * win.stride
+        if !win.reverse && t + 4 <= end && start >= win.pad &&
+            start + 3 * win.stride + (f.kernel - 1) * win.dilation < x.len() / f.inputs + win.pad {
+            four(f, x, (start - win.pad) * f.inputs, win, mut dst, at)
+            t += 4
+            at += 4 * f.outputs
+        } else {
+            one(f, x, t, win, mut dst, at)
+            t += 1
+            at += f.outputs
+        }
+    }
+}
+
+// The same dot product order for full tiles, edges, and partial jobs.
+@inline(always)
+priv fn put(mut y: [f32], at: u64, n: u64, a: simd<f32, 4>, b: simd<f32, 4>,
+    c: simd<f32, 4>, d: simd<f32, 4>) {
+    if n >= 16 {
+        store4(a, mut y, at)
+        store4(b, mut y, at + 4)
+        store4(c, mut y, at + 8)
+        store4(d, mut y, at + 12)
+    } else {
+        let lanes: [simd<f32, 4>; 4] = [a, b, c, d]
+        for j in 0..n { y[at + j] = std.simd.f32x4.lane(lanes[j / 4], j % 4) }
+    }
+}
+
+@overflow(wrap)
+priv fn one(f: Filter, x: [f32], t: u64, win: Window, mut dst: [f32], at: u64) {
+    let w = f.data.view_of()
+    let o: u64 = 0
+    while o < f.outputs {
+        let a = load4(f.bias, o)
+        let b = load4(f.bias, o + 4)
+        let c = load4(f.bias, o + 8)
+        let d = load4(f.bias, o + 12)
+        for k in 0..f.kernel {
+            let src = if win.reverse {
+                if t + win.pad < k || (t + win.pad - k) % win.stride != 0 { continue }
+                (t + win.pad - k) / win.stride
+            } else {
+                let p = t * win.stride + k * win.dilation
+                if p < win.pad { continue }
+                p - win.pad
+            }
+            if src >= x.len() / f.inputs { continue }
+            let p = (o * f.kernel + k * 16) * f.inputs
+            let i: u64 = 0
+            while i + 4 <= f.inputs {
+                let tile = w[p..p + 64]
+                let v = load4(x, src * f.inputs + i)
+                for lane in 0..4 {
+                    let z = splat(std.simd.f32x4.lane(v, lane))
+                    a = madd(z, load4(tile, lane * 16), a)
+                    b = madd(z, load4(tile, lane * 16 + 4), b)
+                    c = madd(z, load4(tile, lane * 16 + 8), c)
+                    d = madd(z, load4(tile, lane * 16 + 12), d)
+                }
+                i += 4
+                p += 64
+            }
+            while i < f.inputs {
+                let z = splat(x[src * f.inputs + i])
+                a = madd(z, load4(w, p), a)
+                b = madd(z, load4(w, p + 4), b)
+                c = madd(z, load4(w, p + 8), c)
+                d = madd(z, load4(w, p + 12), d)
+                i += 1
+                p += 16
+            }
+        }
+        put(mut dst, at + o, f.outputs - o, a, b, c, d)
+        o += 16
+    }
+}

@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+priv fn lab_dir() -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? "."
+    std.sys.Env.var_non_empty("BLOOD_TTS_LAB") ?? "$home/Projects/blood-tts-lab"
+}
+
+priv fn model_dir() -> str needs { std.sys.Env } {
+    "${lab_dir()}/model/kitten"
+}
+
+priv fn examples(kind: str) -> std.r#test.TempDir
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let base = std.sys.Env.var_non_empty("BLOOD_TTS_TEST_WORK") ?? "${lab_dir()}/work/foundation"
+    std.sys.Fs.make_dir_all(base)?
+    let tmp = std.r#test.TempDir.new_in(base, kind)?
+    errdefer tmp.close_quiet()
+    let argv: Vec<str> = ["${lab_dir()}/py/venv/bin/python", "tests/broken.py", kind.clone(), model_dir(), tmp.path()]
+    let _ = std.sys.Process.run(std.sys.argv_command(argv))?
+    tmp
+}
+
+priv fn exact(values: [f32], raw: [u8], at: u64) -> bool {
+    for i in 0..values.len() {
+        if values[i].to_bits() != std.bytes.load_u32_le(raw, at + 4 * i) { return false }
+    }
+    true
+}
+
+test "float loader rejects nonfinite values in each vector lane and the tail" {
+    for i in 0..5 {
+        for bad in [0x7f800000u32, 0xff800000, 0x7fc00000] {
+            let bytes = std.bytes.Bytes.new()
+            for j in 0..5 { bytes.push_u32_le(if i == j { bad } else { 0x7f7fffff }) }
+            assert (try floats(bytes.view_of())) is .Err(.Invalid(_))
+        }
+    }
+}

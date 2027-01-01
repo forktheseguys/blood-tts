@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn month(n: u64) -> str {
+    match n {
+        1 => "January"
+        2 => "February"
+        3 => "March"
+        4 => "April"
+        5 => "May"
+        6 => "June"
+        7 => "July"
+        8 => "August"
+        9 => "September"
+        10 => "October"
+        11 => "November"
+        12 => "December"
+        _ => ""
+    }
+}
+
+priv fn day_at(t: [Token], i: u64) -> Option<(str, u64)> {
+    let day = tok(t, i)
+    if !numeric(day) || day.len() > 2 || value(day) == 0 || value(day) > 31 { return .None }
+    let end = i + 1
+    if adjacent(t, end) && alphabetic(tok(t, end)) {
+        if !ordinal_suffix(tok(t, end)) { return .None }
+        end += 1
+    }
+    .Some((ordinal(value(day)), end))
+}
+
+priv fn named_date(t: [Token], i: u64) -> Option<(str, u64)> {
+    let j = i + 1
+    let m = tok(t, i)
+    // Lowercase march and may are also verbs.
+    if m is "march" | "may" { return .None }
+    if tok(t, j) == "." { j += 1 }
+    if !numeric(tok(t, j)) { return .None }
+    // A following count unit can make March a verb or Jan a person.
+    if tok(t, j + 1) is "mile" | "miles" | "times" | "days" | "hours" | "minutes" | "steps" { return .None }
+    let full = abbreviation(std.text.ascii_upper_str(m))
+    if !full.is_empty() { m = full }
+    for n in 1..=12 {
+        if std.text.eq_ignore_ascii_case(m, month(n)) {
+            if day_at(t, j) is .Some((day, first_end)) {
+                let end = first_end
+                let date = "${month(n)} $day"
+                if tok(t, end) is "-" | "—" {
+                    if day_at(t, end + 1) is .Some((last, stop)) {
+                        date.push(" to $last")
+                        end = stop
+                    } else if calendar_word(tok(t, end + 1)) {
+                        let k = if tok(t, end + 2) == "." { end + 3 } else { end + 2 }
+                        if day_at(t, k) is .Some(_) {
+                            date.push(" to")
+                            end += 1
+                        }
+                    }
+                }
+                let y = tok(t, end)
+                if numeric(y) && y.len() == 4 && !adjacent(t, end) { date.push(",") }
+                return .Some((date, end))
+            }
+        }
+    }
+    .None
+}
+
+priv fn calendar_date(t: [Token], i: u64) -> Option<(str, u64)> {
+    let a = tok(t, i)
+    let sep = tok(t, i + 1)
+    if a.len() <= 2 && capital(sep) && group_at(t, i + 2, 4) && !adjacent(t, i + 1) && !adjacent(t, i + 2) {
+        let d = value(a)
+        if d > 0 && d <= 31 {
+            for m in 1..=12 {
+                if sep == month(m) { return .Some(("the ${ordinal(d)} of $sep, ${year(value(tok(t, i + 2)))}", i + 3)) }
+            }
+        }
+    }
+    if !(sep is "-" | "/") || sep != tok(t, i + 3) { return .None }
+    let b = tok(t, i + 2)
+    let c = tok(t, i + 4)
+    if !numeric(b) || !numeric(c) || b.len() > 2 { return .None }
+    let (y, m, d) = if sep == "-" && a.len() == 4 && c.len() <= 2 { (value(a), value(b), value(c)) }
+        else if sep == "/" && a.len() <= 2 && (c.len() == 2 || c.len() == 4) {
+            let yr = value(c)
+            if c.len() == 2 { yr += if yr < 50 { 2000 } else { 1900 } }
+            (yr, value(a), value(b))
+        } else { return .None }
+    if m == 0 || m > 12 || d == 0 || d > 31 { return .None }
+    .Some(("${month(m)} ${ordinal(d)}, ${year(y)}", i + 5))
+}
+
+priv fn calendar_word(s: str) -> bool {
+    if !capital(s) { return false }
+    let full = abbreviation(s)
+    let word = if full.is_empty() { s } else { full }
+    word is "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday" |
+        "January" | "February" | "March" | "April" | "May" | "June" | "July" | "August" | "September" |
+        "October" | "November" | "December"
+}
+
+// A weekday or time zone belongs with the clock. An unfamiliar capital
+// doesn't prove a split, but neither should it erase an audible pause.
+priv fn clock_continues(t: [Token], dot: u64) -> bool {
+    let next = tok(t, dot + 1)
+    if next == ")" { return true }
+    if final_dot(t, dot) { return false }
+    if !capital(next) || calendar_word(next) || tok(t, dot + 2) == "time" { return true }
+    if next.len() <= 4 && next == std.text.ascii_upper_str(next) && next.ends_with("T") { return true }
+    next is "UTC" | "Eastern" | "Central" | "Pacific" | "Mountain" | "Atlantic" | "Alaska" | "Hawaii"
+}
+
+priv fn elapsed(hours: u64, minutes: u64, seconds: u64) -> str {
+    let out = ""
+    if hours > 0 { out.push("${cardinal(hours)} ${unit_name("hr", hours == 1)}") }
+    if minutes > 0 {
+        if !out.is_empty() { out.push(" ") }
+        out.push("${cardinal(minutes)} ${unit_name("min", minutes == 1)}")
+    }
+    if seconds > 0 || out.is_empty() {
+        if !out.is_empty() { out.push(" ") }
+        out.push("${cardinal(seconds)} ${unit_name("sec", seconds == 1)}")
+    }
+    out
+}
+
+// Give a valid clock priority unless there's evidence for a ratio or a duration.
+priv fn colon_pair(t: [Token], i: u64) -> Option<(str, u64)> {
+    let a = tok(t, i)
+    let b = tok(t, i + 2)
+    let label = if i > 0 && tok(t, i - 1) is "of" | "is" | "are" | "was" | "were" { i - 1 } else { i }
+    let ratio = preceding_label(t, label) is "ratio" | "odds" | "scale" | "score"
+    if !ratio && b.len() == 2 && value(b) < 60 && a.len() <= 3 {
+        if tok(t, i + 3) == ":" && group_at(t, i + 4, 2) && value(tok(t, i + 4)) < 60 {
+            return .Some((elapsed(value(a), value(b), value(tok(t, i + 4))), i + 5))
+        }
+        let race = i >= 2 && tok(t, i - 1) == "in" && tok(t, i - 2) is "K" | "race" | "marathon"
+        if value(a) > 23 || race { return .Some((elapsed(0, value(a), value(b)), i + 3)) }
+        return .None
+    }
+    // A volume and page range (33:291-297) isn't a score.
+    let pages = tok(t, i + 3) is "-" | "—" && numeric(tok(t, i + 4))
+    if ratio || !pages && adjacent(t, i + 1) && adjacent(t, i + 2) {
+        let right = amount(t, i + 2)
+        return .Some(("${integer(a, false)} to ${decimal(right, false)}", right.end))
+    }
+    .None
+}
+
+priv fn clock_time(t: [Token], i: u64) -> Option<(str, u64)> {
+    if tok(t, i).len() > 2 { return .None }
+    let h = value(tok(t, i))
+    if h > 23 { return .None }
+    let j = i + 1
+    let minutes: u64 = 0
+    let colon = tok(t, j) == ":"
+    if colon {
+        let m = tok(t, j + 1)
+        if !numeric(m) || m.len() != 2 || value(m) > 59 { return .None }
+        minutes = value(m)
+        j += 2
+    }
+    let suffix = ""
+    let a = std.text.ascii_lower_str(tok(t, j))
+    if a is "am" | "pm" {
+        suffix = std.text.ascii_upper_str(a)
+        j += 1
+    } else if a is "a" | "p" && tok(t, j + 1) == "." && std.text.eq_ignore_ascii_case(tok(t, j + 2), "m") {
+        suffix = "${std.text.ascii_upper_str(a)}M"
+        j += 3
+        if tok(t, j) == "." && clock_continues(t, j) { j += 1 }
+    }
+    if !colon && (suffix.is_empty() || h == 0 || h > 12) { return .None }
+    if h == 0 {
+        h = 12
+        if suffix.is_empty() { suffix = "AM" }
+    } else if h > 12 && !suffix.is_empty() { h -= 12 }
+    let result = cardinal(h)
+    if minutes > 0 {
+        if minutes < 10 { result.push(" oh") }
+        result.push(" ${cardinal(minutes)}")
+    } else if suffix.is_empty() { result.push(" o'clock") }
+    if !suffix.is_empty() { result.push(" $suffix") }
+    if tok(t, j) is "-" | "—" && numeric(tok(t, j + 1)) { return .Some(("$result to", j + 1)) }
+    .Some((result, j))
+}

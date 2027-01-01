@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv struct BartLayer {
+    priv positions: Vec<f32>
+    priv norm: TextNorm
+    priv attention: Attention
+    priv ffn: FeedForward
+}
+
+/// One-layer English BART. Shared token embeddings are also the logit weights.
+pub struct Letters {
+    priv graphemes: Map<u32, u64>
+    priv phonemes: Vec<u32>
+    priv tokens: Vec<f32>
+    priv encoder: BartLayer
+    priv decoder: BartLayer
+    priv cross: Attention
+    priv logits: Filter
+}
+
+priv fn bart_attention(t: voice.Tensors, key: str) -> Attention fails { voice.ModelError } {
+    Attention {
+        query: projection(t, "$key.q_proj", 128, 128)?
+        key: projection(t, "$key.k_proj", 128, 128)?
+        value: projection(t, "$key.v_proj", 128, 128)?
+        out: projection(t, "$key.out_proj", 128, 128)?
+        norm: text_norm(t, "${key}_layer_norm", 128, 0.00001)?
+        head: 128
+    }
+}
+
+priv fn BartLayer.new(t: voice.Tensors, key: str) -> BartLayer fails { voice.ModelError } {
+    BartLayer {
+        positions: text_weight(t, "$key.embed_positions.weight", [66, 128])?.to_vec()
+        norm: text_norm(t, "$key.layernorm_embedding", 128, 0.00001)?
+        attention: bart_attention(t, "$key.layers.0.self_attn")?
+        ffn: FeedForward {
+            up: projection(t, "$key.layers.0.fc1", 128, 1024)?
+            down: projection(t, "$key.layers.0.fc2", 1024, 128)?
+            norm: text_norm(t, "$key.layers.0.final_layer_norm", 128, 0.00001)?
+            gelu_new: false
+        }
+    }
+}
+
+pub fn Letters.new(t: voice.Tensors) -> Letters fails { voice.ModelError } {
+    // Alphabets of the pinned g2p_bart_en_us checkpoint, excluding four specials.
+    let graphemes: Map<u32, u64> = []
+    for c: u32 in "AIOWYbdfhijklmnpstuvwz'-.BCDEFGHJKLMNPQRSTUVXZacegoqrxy".chars() {
+        graphemes.insert(c, graphemes.len() + 4)
+    }
+    let phonemes: Vec<u32> = []
+    for c: u32 in "AIOWYbdfhijklmnpstuvwzæðŋɑɔəɛɜɡɪɹɾʃʊʌʒʔʤʧˈˌθᵊᵻ".chars() {
+        phonemes.push(if c == 'ɾ' { 'T' } else if c == 'ʔ' { 't' } else { c })
+    }
+    let shared = text_weight(t, "model.shared.weight", [63, 128])?
+    Letters {
+        graphemes
+        phonemes
+        tokens: shared.to_vec()
+        encoder: BartLayer.new(t, "model.encoder")?
+        decoder: BartLayer.new(t, "model.decoder")?
+        cross: bart_attention(t, "model.decoder.layers.0.encoder_attn")?
+        logits: Filter.new(shared, text_weight(t, "final_logits_bias", [1, 63])?, 128, 1)
+    }
+}
+
+priv fn BartLayer.embed(layer: BartLayer, tokens: [f32], ids: [u64], start: u64, stop: voice.Stop) -> Vec<f32>
+    needs { std.tasks.Tasks } {
+    let x = Vec.with_capacity<f32>(ids.len() * 128)
+    for t in 0..ids.len() {
+        for c in 0..128 {
+            x.push(tokens[ids[t] * 128 + c] + layer.positions[(start + t + 2) * 128 + c])
+        }
+    }
+    normalize_text(layer.norm, x, 1, stop)
+}
+
+priv fn Letters.piece(m: Letters, ids: [u64], mut word: str, stop: voice.Stop) needs { std.tasks.Tasks } {
+    let x = m.encoder.embed(m.tokens, ids, 0, stop)
+    let encoded = feed_forward(m.encoder.ffn, self_attention(m.encoder.attention, x, 1, stop), 1, stop)
+    let keys = m.cross.key.linear(encoded, 1, stop)
+    let values = m.cross.value.linear(encoded, 1, stop)
+    // The single decoder layer only needs past embeddings' keys and values.
+    let prefix_k: Vec<f32> = []
+    let prefix_v: Vec<f32> = []
+    let token: u64 = 1
+    for step in 0..62 {
+        if stop.requested() { break }
+        let e = m.decoder.embed(m.tokens, [token], step, stop)
+        let a = m.decoder.attention
+        prefix_k.append_copy(a.key.linear(e, 1, stop))
+        prefix_v.append_copy(a.value.linear(e, 1, stop))
+        let h = apply_attention(a, e, prefix_k, prefix_v, 1, stop)
+        let y = feed_forward(m.decoder.ffn, apply_attention(m.cross, h, keys, values, 1, stop), 1, stop)
+        let logits = m.logits.linear(y, 1, stop)
+        token = 0
+        for i in 1..logits.len() { if logits[i] > logits[token] { token = i } }
+        if token == 2 { break }
+        if token >= 4 && token - 4 < m.phonemes.len() { word.push_scalar(m.phonemes[token - 4]) }
+    }
+}
+
+/// Preserve spelling and case. Unsupported characters produce no tokens.
+pub fn Letters.guess(m: Letters, word: str,
+    stop: voice.Stop = voice.Stop.new()) -> str needs { std.tasks.Tasks } {
+    let ids: Vec<u64> = [1]
+    let out = ""
+    for c: u32 in word.chars() {
+        if stop.requested() { return "" }
+        let .Some(id) = m.graphemes.lookup(c) else { continue }
+        ids.push(id)
+        if ids.len() == 63 {
+            ids.push(2)
+            m.piece(ids, mut out, stop)
+            ids = [1]
+        }
+    }
+    if ids.len() > 1 {
+        ids.push(2)
+        m.piece(ids, mut out, stop)
+    }
+    out
+}

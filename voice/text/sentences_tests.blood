@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn collect_parts(mut parts: Vec<str>, mut groups: Utterances, move batch: Vec<Sentence>) {
+    for sentence in move batch {
+        parts.push("S ${sentence.words} ${sentence.paragraph_end}")
+        // Identity phonemizer here; also check exact grouping on IPA below.
+        for group in move groups.add(sentence.words, sentence.paragraph_end) { parts.push("U $group") }
+    }
+}
+
+priv fn partition(s: str, split: u64, chars: bool) -> Vec<str> {
+    let stream = Sentences.new()
+    let groups = Utterances.new()
+    let parts: Vec<str> = []
+    if chars {
+        for c: u32 in s.chars() {
+            collect_parts(mut parts, mut groups, stream.feed(std.text.from_scalar(c)))
+        }
+    } else {
+        collect_parts(mut parts, mut groups, stream.feed(s[..split]))
+        collect_parts(mut parts, mut groups, stream.feed(s[split..]))
+    }
+    collect_parts(mut parts, mut groups, stream.finish())
+    for group in move groups.finish() { parts.push("U $group") }
+    parts
+}
+
+test "normalize: every pair of pieces and one character at a time" {
+    provide { std.sys.Host } {
+        let samples = std.sys.Fs.read_text("tests/splits.tsv")?.lines()
+        assert samples.len() >= 40
+        for s in samples {
+            let whole = partition(s, s.len(), false)
+            assert !whole.is_empty()
+            for i in 0..=s.len() {
+                if s.is_char_boundary(i) { assert partition(s, i, false) == whole }
+            }
+            assert partition(s, 0, true) == whole
+        }
+        std.sys.Stdio.eprintln("Verified all partitions of ${samples.len()} texts.")
+    }
+}
+
+test "normalize: emit at the next word, never at the feed boundary" {
+    let stream = Sentences.new()
+    assert stream.feed("Dr.").is_empty()
+    assert stream.feed(" Smith read it. ").is_empty()
+    let first = stream.feed("He did ")
+    assert first.len() == 1
+    assert first[0].words == "Doctor Smith read it."
+    assert !first[0].paragraph_end
+    let second = stream.feed("not.\n\n")
+    assert second.len() == 1
+    assert second[0].paragraph_end
+    assert second[0].words == "He did not."
+    assert stream.finish().is_empty()
+    assert partition("A short line\r\n\r\nNext one", 0, true) == partition("A short line\r\n\r\nNext one", 6, false)
+}
+
+test "normalize: one CRLF is a space, two end a paragraph even across feeds" {
+    let stream = Sentences.new()
+    assert stream.feed("A long\r").is_empty()
+    assert stream.feed("\nline\r\n").is_empty()
+    let first = stream.feed("\r")
+    assert first.len() == 1
+    assert first[0].words == "A long line"
+    assert first[0].paragraph_end
+    assert stream.feed("\nNext\r\nline").is_empty()
+    let last = stream.finish()
+    assert last.len() == 1
+    assert last[0].words == "Next line"
+    assert last[0].paragraph_end
+    assert normalize("A long\r\nline") == "A long line"
+    assert sentences("A long\r\nline").len() == 1
+}
+
+test "normalize: short joins stop at paragraphs; long segments prefer clauses then spaces" {
+    let u = Utterances.new()
+    assert u.add("həloʊ.", false).is_empty()
+    assert u.add("jɛs!", true) == ["həloʊ. jɛs!"]
+    assert u.add("noʊ.", true) == ["noʊ."]
+    let hundred = ""
+    for _ in 0..100 { hundred.push("ʃ") }
+    let four = "$hundred, $hundred $hundred $hundred."
+    let a = u.add(four, true)
+    assert a.len() == 2
+    assert a[0] == "$hundred,"
+    assert a[1] == "$hundred $hundred $hundred."
+    let b = u.add("$hundred $hundred $hundred $hundred.", true)
+    assert b.len() == 2
+    assert b[0] == "$hundred $hundred $hundred"
+    assert b[1] == "$hundred."
+    let c = u.add("${hundred}${hundred}${hundred}$hundred", true)
+    assert c.len() == 2
+    assert std.text.char_count(c[0]) == 350
+    assert std.text.char_count(c[1]) == 50
+    assert u.finish().is_empty()
+}
+
+test "normalize: phoneme thresholds and paragraph flush are independent of piece boundaries" {
+    let stream = Sentences.new()
+    let parts = stream.feed("J. R. R. Tolkien wrote it. I read it.\r\n\r\nThe U.S. economy grew.")
+    assert parts.len() == 2
+    assert parts[0].words == "J R R Tolkien wrote it."
+    assert !parts[0].paragraph_end
+    assert parts[1].words == "I read it."
+    assert parts[1].paragraph_end
+    let last = stream.finish()
+    assert last.len() == 1
+    assert last[0].words == "The US economy grew."
+    assert last[0].paragraph_end
+    let u = Utterances.new()
+    let short = "abcdefghijklmnopqrstuvwx"
+    assert u.add(short, false).is_empty()
+    assert u.add("z", false) == ["$short z"]
+    assert u.add("${short}y", false) == ["${short}y"]
+    assert u.add("ɛnd", false).is_empty()
+    assert u.finish() == ["ɛnd"]
+}
+
+test "normalize: silent tails do not join paragraphs" {
+    let source = "Thanks! :)\n\nBest regards, Ann."
+    let records = sentences(source)
+    assert records.len() == 2
+    assert records[0].words == "Thanks!"
+    assert records[0].paragraph_end
+    assert records[1].words == "Best regards, Ann."
+    assert records[1].paragraph_end
+    let whole = partition(source, 0, false)
+    assert whole == ["S Thanks! true", "U Thanks!", "S Best regards, Ann. true", "U Best regards, Ann."]
+    assert partition(source, 0, true) == whole
+    for i in 0..=source.len() { assert partition(source, i, false) == whole }
+}
+
+test "normalize: a decorative rule after a sentence cannot join paragraphs" {
+    let source = "Hello. =====\n\nGoodbye."
+    let records = sentences(source)
+    assert records.len() == 2
+    assert records[0].words == "Hello."
+    assert records[0].paragraph_end
+    assert partition(source, 0, true) == ["S Hello. true", "U Hello.", "S Goodbye. true", "U Goodbye."]
+}

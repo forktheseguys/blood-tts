@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn lex_vowel(c: u32) -> bool {
+    "AIWYaeiouæɑɔəɛɜɪʊʌᵊᵻO".contains(std.text.from_scalar(c))
+}
+
+priv fn starts_vowel(phones: str) -> bool {
+    for c: u32 in phones.chars() {
+        if c != 'ˈ' && c != 'ˌ' { return lex_vowel(c) }
+    }
+    false
+}
+
+// A capitalized weak word takes secondary stress. Emphatic all-caps
+// promotes secondary to primary. Don't add stress to a schwa.
+priv fn stress(phones: str, strong: bool) -> str {
+    if phones.contains("ˈ") { return phones.clone() }
+    if phones.contains("ˌ") {
+        if strong { return phones.replace("ˌ", "ˈ") }
+        return phones.clone()
+    }
+    let at: u64 = 0
+    for c: u32 in phones.chars() {
+        if lex_vowel(c) && c != 'ə' && c != 'ᵊ' && c != 'ᵻ' {
+            let mark = if strong { "ˈ" } else { "ˌ" }
+            return "${phones[..at]}$mark${phones[at..]}"
+        }
+        at += std.text.from_scalar(c).len()
+    }
+    phones.clone()
+}
+
+priv fn weak_form(word: str, next: str) -> str {
+    if word == "a" { return "ɐ" }
+    if word == "an" { return "ɐn" }
+    if word == "am" {
+        if next.is_empty() { return "æm" }
+        return "ɐm"
+    }
+    if word == "the" {
+        if starts_vowel(next) { return "ði" }
+        return "ðə"
+    }
+    if word == "to" {
+        if next.is_empty() { return "tu" }
+        if starts_vowel(next) { return "tʊ" }
+        return "tə"
+    }
+    ""
+}
+
+priv fn sound_length(phones: str) -> u64 {
+    let count: u64 = 0
+    for _: u32 in phones.chars() { count += 1 }
+    count
+}

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+test "seeded source has standard normal moments and tails" {
+    let a = Noise.seeded(123)
+    let b = Noise.seeded(123)
+    let other = Noise.seeded(124)
+    assert a.phases.len() == 9 && a.phases[0] == 0.0
+    assert a.phases == b.phases
+    assert a.phases != other.phases
+    for p in a.phases { assert p >= 0.0 && p < 1.0 }
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
+    let fourth: f64 = 0.0
+    let tails: u64 = 0
+    let lag: f64 = 0.0
+    let last: f64 = 0.0
+    for i in 0..90000 {
+        let x = a.next()?.to_f64()
+        if i < 90 { assert x == b.next()?.to_f64() }
+        if i == 0 { assert x != other.next()?.to_f64() }
+        sum += x
+        squares += x * x
+        fourth += x * x * x * x
+        if x.abs() > 3.0 { tails += 1 }
+        lag += x * last
+        last = x
+    }
+    assert sum.abs() < 1800.0
+    assert squares > 87000.0 && squares < 93000.0
+    assert fourth > 245000.0 && fourth < 295000.0
+    assert tails > 160 && tails < 330
+    assert lag.abs() < 1800.0
+}
+
+test "harmonic phases are uniform across seeds" {
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
+    for seed in 0..1024 {
+        let n = Noise.seeded(seed)
+        assert n.phases[0] == 0.0
+        for i in 1..9 {
+            let p = n.phases[i].to_f64()
+            assert p >= 0.0 && p < 1.0
+            sum += p
+            squares += p * p
+        }
+    }
+    assert sum > 3950.0 && sum < 4240.0
+    assert squares > 2590.0 && squares < 2870.0
+}
+
+test "given noise consumes complete nine-channel rows in order" {
+    let values: Vec<f32> = []
+    for i in 0..18 { values.push(i.to_f32()) }
+    let phases: Vec<f32> = [0.0, 0.2, 0.7, 0.1, 0.5, 0.9, 0.4, 0.6, 0.3]
+    let n = Noise.given(values, phases)?
+    assert n.phases == phases
+    for i in 0..18 { assert n.next()? == i.to_f32() }
+    assert (try n.next()).is_err()
+    assert (try Noise.given(values, phases.view_of()[1..])).is_err()
+    assert (try Noise.given(values.view_of()[1..], phases)).is_err()
+}

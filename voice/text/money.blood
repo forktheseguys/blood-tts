@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+// Keep the decimal as written: trailing zeroes are spoken, cents are exact,
+// and even a thousand digits cannot overflow a machine integer.
+priv struct Amount {
+    whole: str
+    decimals: str
+    grouped: bool
+    end: u64
+}
+
+priv fn amount(t: [Token], i: u64) -> Amount {
+    let j = i
+    let whole = "0"
+    let grouped = false
+    if numeric(tok(t, i)) {
+        whole = tok(t, i)
+        j += 1
+        while tok(t, j) == "," && adjacent(t, j) && adjacent(t, j + 1) &&
+            numeric(tok(t, j + 1)) && tok(t, j + 1).len() == 3 {
+            grouped = true
+            whole.push(tok(t, j + 1))
+            j += 2
+        }
+    }
+    let decimals = ""
+    if tok(t, j) == "." && (i == j || adjacent(t, j)) && adjacent(t, j + 1) && numeric(tok(t, j + 1)) {
+        decimals = tok(t, j + 1)
+        j += 2
+    }
+    Amount { whole, decimals, grouped, end: j }
+}
+
+priv fn decimal(a: Amount, prose: bool) -> str {
+    if a.decimals.is_empty() { return integer(a.whole, prose && !a.grouped) }
+    "${integer(a.whole, false)} point ${digit_words(a.decimals)}"
+}
+
+priv fn magnitude(t: [Token], j: u64, currency: bool) -> str {
+    let s = tok(t, j)
+    if currency {
+        let word = std.text.ascii_lower_str(s)
+        if word is "thousand" | "million" | "billion" | "trillion" { return word }
+        s = std.text.ascii_upper_str(s)
+    } else {
+        // An address, route, race or seat label isn't a count.
+        if !adjacent(t, j) || s.len() != 1 { return "" }
+        let start = j - 1
+        while start > 0 && j - start <= 3 && tok(t, start - 1) is "is" | "was" | "number" | "#" | "a" | "the" { start -= 1 }
+        let label = preceding_label(t, start)
+        if label is "seat" | "room" | "gate" | "row" | "apt" | "apartment" | "unit" | "flight" | "exit" | "route" | "suite" |
+            "no" | "nos" | "fig" | "figure" | "sec" | "section" | "ch" | "chapter" | "grade" | "class" { return "" }
+        let next = tok(t, j + 1)
+        if capital(next) && tok(t, j + 2) is "St" | "Street" | "Rd" | "Road" | "Dr" | "Drive" | "Ave" | "Avenue" { return "" }
+        let count = tok(t, j - 1)
+        if s == "K" {
+            if label is "ran" | "run" | "running" || next is "race" | "run" | "walk" { return "" }
+            if label == "in" && count is "2" | "4" | "5" | "8" || std.text.ascii_lower_str(next) is
+                "tv" | "video" | "movie" | "display" | "screen" | "monitor" | "resolution" | "camera" | "film" { return "" }
+        }
+        // Bare 3M and 5K are also a brand and a race. Prefer the letters
+        // unless there is a decimal point, a count noun or a financial cue.
+        if s == "M" && count == "3" || s == "K" && count is "5" | "10" {
+            let decimal_point = j > 1 && tok(t, j - 2) == "." && adjacent(t, j - 1)
+            let plural = next.ends_with("s") && (j > 1 || tok(t, j + 2) is "are" | "were" | "have")
+            let quantity = next is "people" | "bonus" | "raise" | "dollars" || plural &&
+                !(label is "at" | "for" | "from" | "by" | "with" | "of" | "company")
+            let money = label is "budget" | "revenue" | "profit" | "worth" | "cost" | "raised" | "spent" | "saved" | "sold"
+            if !decimal_point && !quantity && !money { return "" }
+        }
+    }
+    if s.len() != 1 { return "" }
+    if adjacent(t, j + 1) && tok(t, j + 1) is "." | "-" && adjacent(t, j + 2) && alphabetic(tok(t, j + 2)) { return "" }
+    match s {
+        "K" => "thousand"
+        "M" => "million"
+        "B" => "billion"
+        "T" => "trillion"
+        _ => ""
+    }
+}
+
+priv fn money(t: [Token], i: u64) -> Option<(str, u64)> {
+    let sign = tok(t, i)
+    let a = amount(t, i + 1)
+    if a.end == i + 1 { return .None }
+    // One sign on a price range belongs to both amounts.
+    let prefix = ""
+    if tok(t, a.end) is "-" | "—" && numeric(tok(t, a.end + 1)) {
+        prefix = "${decimal(a, false)} to "
+        a = amount(t, a.end + 1)
+    }
+    let j = a.end
+    let noun = match sign {
+        "£" => "pound"
+        "€" => "euro"
+        "¥" => "yen"
+        _ => "dollar"
+    }
+    let plural = if sign == "¥" { "yen" } else { "${noun}s" }
+    let scale = magnitude(t, j, true)
+    if !scale.is_empty() { return .Some(("$prefix${decimal(a, false)} $scale $plural", j + 1)) }
+    if a.decimals.len() > 2 || sign == "¥" { return .Some(("$prefix${decimal(a, false)} $plural", j)) }
+    let unit = if value(a.whole) == 1 { noun } else { plural }
+    let result = "$prefix${integer(a.whole, false)} $unit"
+    let cents = value(a.decimals)
+    if a.decimals.len() == 1 { cents *= 10 }
+    if cents != 0 {
+        if sign == "£" {
+            if cents < 10 { result.push(" oh") }
+            result.push(" ${cardinal(cents)}")
+        } else {
+            let sub = if cents == 1 { "cent" } else { "cents" }
+            result.push(" and ${cardinal(cents)} $sub")
+        }
+    }
+    .Some((result, j))
+}
+
+priv fn quantity(t: [Token], i: u64) -> (str, u64) {
+    let a = amount(t, i)
+    let j = a.end
+    let suffix = tok(t, j)
+    // Digits embedded in a name or product code have no measurement suffix.
+    if i > 0 && adjacent(t, i) && alphabetic(tok(t, i - 1)) { return (decimal(a, false), j) }
+    let scale = magnitude(t, j, false)
+    if !scale.is_empty() { return ("${decimal(a, false)} $scale", j + 1) }
+    if a.decimals.is_empty() && adjacent(t, j) {
+        if suffix == "h" && a.whole.len() <= 3 && numeric(tok(t, j + 1)) && tok(t, j + 1).len() <= 2 &&
+            tok(t, j + 2) == "m" && adjacent(t, j + 2) {
+            return (elapsed(value(a.whole), value(tok(t, j + 1)), 0), j + 3)
+        }
+        if suffix == "ers" && a.whole.len() == 2 {
+            let name = decimal(a, false)
+            return (if name.ends_with("e") { "${name}rs" } else { "${name}ers" }, j + 1)
+        }
+        if ordinal_suffix(suffix) && a.whole.len() <= 16 && value(a.whole) <= 1000000000000000 {
+            return (ordinal(value(a.whole)), j + 1)
+        }
+        if suffix == "s" && (a.whole.len() == 2 || a.whole.len() == 4) {
+            let spoken = decimal(a, true)
+            if spoken.ends_with("y") { return ("${spoken[..spoken.len() - 1]}ies", j + 1) }
+            return ("${spoken}s", j + 1)
+        }
+    }
+    let one = a.whole == "1" && a.decimals.trim_matches("0").is_empty()
+    if measurement(t, j, one) is .Some((unit, end)) { return ("${decimal(a, false)} $unit", end) }
+    if a.decimals.is_empty() && !a.grouped {
+        let label = preceding_label(t, i)
+        let phone = a.whole.len() == 3 && label is "call" | "called" | "calling" | "dial" | "dialed" | "dialing" | "text"
+        if phone || a.whole == "911" && (!alphabetic(suffix) || suffix is "call" | "calls" | "operator" | "dispatcher" | "emergency") ||
+            a.whole.len() >= 3 && a.whole.starts_with("0") { return (digit_words(a.whole), j) }
+    }
+    let after_slash = i > 0 && adjacent(t, i) && tok(t, i - 1) == "/"
+    (decimal(a, !after_slash), j)
+}

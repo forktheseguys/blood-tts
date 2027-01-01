@@ -1,0 +1,13 @@
+.pipeline/
+.pipeline-artifacts/
+.blood-cache/
+zig-cache/
+/out/
+/models/
+*.o
+*.wav
+*.safetensors
+*.npz
+*.onnx
+.DS_Store
+__pycache__/

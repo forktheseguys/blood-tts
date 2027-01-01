@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Check the axes before passing a flat view to kernels that trust their caller.
+priv fn sound_tensor(w: voice.Tensors, key: str, dims: [u64]) -> [f32] fails { voice.ModelError } {
+    if !std.slice.eq(w.shape(key)?, dims) { fail .Invalid("wrong shape: $key") }
+    w.f32(key)?
+}
+
+// Weight norm always reduces the two trailing axes, including for a transpose.
+priv fn folded(w: voice.Tensors, prefix: str, rows: u64, cols: u64, k: u64, threads: u64)
+    -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let g = sound_tensor(w, "$prefix.weight_g", [rows, 1, 1])?
+    let v = sound_tensor(w, "$prefix.weight_v", [rows, cols, k])?
+    join_weights(g, v, threads)
+}
+
+priv fn sound_conv(w: voice.Tensors, prefix: str, inputs: u64, outputs: u64, k: u64, threads: u64)
+    -> Filter needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let matrix = folded(w, prefix, outputs, inputs, k, threads)?
+    let bias = sound_tensor(w, "$prefix.bias", [outputs])?
+    prepare(matrix, bias, inputs, k, threads)
+}
+
+priv fn plain_conv(w: voice.Tensors, prefix: str, inputs: u64, outputs: u64, k: u64)
+    -> Filter fails { voice.ModelError } {
+    let matrix = sound_tensor(w, "$prefix.weight", [outputs, inputs, k])?
+    let bias = sound_tensor(w, "$prefix.bias", [outputs])?
+    Filter.new(matrix, bias, inputs, k)
+}

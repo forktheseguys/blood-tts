@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+/// Random or recorded values in sample-major, harmonic-minor order.
+pub struct Noise {
+    pub phases: Vec<f32>
+    priv rng: std.rand.Rng
+    priv samples: Vec<f32>
+    priv recorded: bool
+    priv at: u64 = 0
+}
+
+@derive(Copy)
+pub struct BadNoise {}
+
+pub fn Noise.seeded(seed: u64) -> Noise {
+    let rng = std.rand.seeded(seed)
+    let phases: Vec<f32> = [0.0]
+    for _ in 1..9 { phases.push(rng.unit_f32()) }
+    Noise { phases, rng, samples: [], recorded: false }
+}
+
+pub fn Noise.given(values: [f32], phases: [f32]) -> Noise fails { BadNoise } {
+    if values.len() % 9 != 0 || phases.len() != 9 { fail BadNoise {} }
+    Noise { phases: phases.to_vec(), rng: std.rand.seeded(0), samples: values.to_vec(), recorded: true }
+}
+
+pub fn Noise.next(mut n: Noise) -> f32 fails { BadNoise } {
+    if n.recorded {
+        if n.at >= n.samples.len() { fail BadNoise {} }
+        n.at += 1
+        return n.samples[n.at - 1]
+    }
+    n.rng.normal_f32()
+}
+
+/// One independent stream per pitch frame, regardless of worker assignment.
+/// Recorded input must instead be consumed sample by sample with next().
+pub fn Noise.frame_seeds(mut n: Noise, count: u64) -> Option<Vec<u64>> {
+    if n.recorded { return .None }
+    let seeds = Vec.with_capacity<u64>(count)
+    for _ in 0..count { seeds.push(n.rng.next()) }
+    .Some(move seeds)
+}

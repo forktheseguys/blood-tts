@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+/// One direction, in original time order. Input and recurrent linears
+/// each include their own bias; their four gate blocks are i, f, g, o.
+pub fn lstm(x: [f32], input: Filter, recurrent: Filter, reverse: bool,
+    threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32> needs { std.tasks.Tasks } {
+    recurrent_steps(input.linear(x, threads, stop), recurrent, reverse, stop)
+}
+
+priv fn recurrent_steps(projected: [f32], recurrent: Filter, reverse: bool, stop: voice.Stop) -> Vec<f32> {
+    let n = recurrent.inputs
+    let rows = projected.len() / (4 * n)
+    let gates = Vec.filled<f32>(4 * n, 0.0)
+    let cell = Vec.filled<f32>(n, 0.0)
+    let h = Vec.filled<f32>(n, 0.0)
+    let y = Vec.filled<f32>(rows * n, 0.0)
+    let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+    for step in 0..rows {
+        if stop.requested() { break }
+        let t = if reverse { rows - 1 - step } else { step }
+        one(recurrent, h, 0, win, mut gates, 0)
+        let at = t * 4 * n
+        let i: u64 = 0
+        while i + 4 <= n {
+            let a = sigmoid4(load4(gates, i) + load4(projected, at + i))
+            let f = sigmoid4(load4(gates, i + n) + load4(projected, at + i + n))
+            let g = tanh4(load4(gates, i + 2 * n) + load4(projected, at + i + 2 * n))
+            let o = sigmoid4(load4(gates, i + 3 * n) + load4(projected, at + i + 3 * n))
+            let c = madd(f, load4(cell, i), a * g)
+            let out = o * tanh4(c)
+            store4(c, mut cell, i)
+            store4(out, mut h, i)
+            store4(out, mut y, t * n + i)
+            i += 4
+        }
+        while i < n {
+            for k in 0..4 { gates[i + k * n] += projected[at + i + k * n] }
+            let a = 1.0 / (1.0 + (-gates[i]).exp())
+            let f = 1.0 / (1.0 + (-gates[i + n]).exp())
+            let g = gates[i + 2 * n].tanh()
+            let o = 1.0 / (1.0 + (-gates[i + 3 * n]).exp())
+            cell[i] = f * cell[i] + a * g
+            h[i] = o * cell[i].tanh()
+            y[t * n + i] = h[i]
+            i += 1
+        }
+    }
+    y
+}

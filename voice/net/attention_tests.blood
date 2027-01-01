@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "one query sees both keys but softmax never mixes heads" {
+    provide { std.tasks.PoolTasks } {
+        let q: Vec<f32> = [0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0]
+        let k: Vec<f32> = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+        let v: Vec<f32> = [1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 0.0, 0.0, 0.0, 0.0]
+        let y = attend(q, k, v, 8, 4, 1)
+        assert y.len() == 8
+        assert y[0] == 3.0 && y[3] == 6.0
+        assert (y[4] - 0.26894142).abs() < 0.000001
+        assert (y[7] - 1.07576568).abs() < 0.000001
+    }
+}
+
+test "one dispatch for three projections preserves rows at job and matrix boundaries" {
+    provide { std.tasks.PoolTasks } {
+        let stop = voice.Stop.new()
+        let c: u64 = 16
+        let q = Filter.new(samples(c * c, 10), samples(c, 11), c, 1)
+        let k = Filter.new(samples(c * c, 20), samples(c, 21), c, 1)
+        let v = Filter.new(samples(c * c, 30), samples(c, 31), c, 1)
+        for rows in [1u64, 3, 5, 37, 129] {
+            let x = samples(c * rows, 100)
+            let want = q.linear(x, 1, stop)
+            want.append_copy(k.linear(x, 1, stop))
+            want.append_copy(v.linear(x, 1, stop))
+            for threads in [1u64, 3, 8] {
+                let got = qkv(q, k, v, x, threads, stop)
+                assert identical(want, got)
+            }
+        }
+    }
+}
+
+test "row-local feed forward retains both GELU variants and residual" {
+    provide { std.tasks.PoolTasks } {
+        let stop = voice.Stop.new()
+        let x = samples(37 * 16, 50)
+        for approx in [false, true] {
+            let f = FeedForward {
+                up: Filter.new(samples(16 * 48, 71), samples(48, 72), 16, 1)
+                down: Filter.new(samples(48 * 16, 73), samples(16, 74), 48, 1)
+                norm: TextNorm { scale: samples(16, 40), bias: samples(16, 41), eps: 0.00001 }
+                gelu_new: approx
+            }
+            let z = f.up.linear(x, 1)
+            for i in 0..z.len() / 4 {
+                let a = load4(z, i * 4)
+                store4(if approx { gelu_new4(a) } else { gelu4(a) }, mut z, i * 4)
+            }
+            let out = f.down.linear(z, 1)
+            for i in 0..x.len() { out[i] += x[i] }
+            let want = normalize_text(f.norm, out, 1, stop)
+            for threads in [1u64, 3, 8] {
+                assert identical(want, feed_forward(f, x, threads, stop))
+            }
+        }
+    }
+}
+
+test "tiled attention matches scalar softmax with partial key and channel tiles" {
+    provide { std.tasks.PoolTasks } {
+        let q = samples(5 * 40, 95)
+        let keys = samples(7 * 40, 96)
+        let values = samples(7 * 40, 97)
+        let y = attend(q, keys, values, 40, 20, 3)
+        assert identical(y, attend(q, keys, values, 40, 20, 1))
+        for h in 0..10 {
+            let scores = Vec.filled<f64>(7, 0.0)
+            let total: f64 = 0.0
+            for i in 0..7 {
+                let dot: f64 = 0.0
+                for c in 0..20 {
+                    dot += q[h * 20 + c].to_f64() * keys[i * 40 + h % 2 * 20 + c].to_f64()
+                }
+                scores[i] = (dot / 20.0f64.sqrt()).exp()
+                total += scores[i]
+            }
+            for c in 0..20 {
+                let sum: f64 = 0.0
+                for i in 0..7 { sum += scores[i] * values[i * 40 + h % 2 * 20 + c].to_f64() }
+                assert close(y[h * 20 + c], sum / total)
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+test "session: cancel queued and buffered text, restart, finish and drop" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let key = Voices.open("${model_dir()}/config.json")?.items[0].key
+        let s = Session.new(8)
+        defer s.close()
+        s.start(key, 1.0)?
+        s.feed("Dr.")
+        assert s.pull(m)?.is_empty()
+        s.feed(" Smith went to the store.")
+        s.finish()
+        s.cancel()
+        s.cancel()
+        assert s.pull(m)?.is_empty()
+        s.start(key, 1.0)?
+        s.feed("Hello there.")
+        s.finish()
+        let n: u64 = 0
+        while true {
+            let chunk = s.pull(m)?
+            if chunk.is_empty() { break }
+            assert chunk.len() <= 4800 && chunk.len() % 2 == 0
+            n += chunk.len()
+        }
+        assert n == 46320
+        s.cancel()
+        assert s.pull(m)?.is_empty()
+        for i in 0..2 {
+            s.start(key, 2.0)?
+            s.feed("Hi!\n\n")
+            assert !s.pull(m)?.is_empty()
+            if i == 0 {
+                s.cancel()
+                assert s.pull(m)?.is_empty()
+            }
+        }
+    }
+}
+
+test "session: stop reaches the plan and the waveform, not just output" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = speech_files()?
+        defer tmp.close_quiet()
+        let m = Speech.open(tmp.path(), 8)?
+        let key = Voices.open("${model_dir()}/config.json")?.items[0].key
+        let s = Session.new(8)
+        defer s.close()
+        let plan = m.plan("hɛloʊ", key, 1.0, 8)?
+        s.cancel()
+        let stopped: Option<Plan> = try m.plan("hɛloʊ", key, 1.0, 8, s.stop)
+        assert stopped is .None
+        let silent: Option<Vec<f32>> = try m.render(plan, key, 1.0, 8, s.stop)
+        assert silent is .None
+        s.start(key, 1.0)?
+        s.feed("Hello there.")
+        s.finish()
+        assert !s.pull(m)?.is_empty()
+        scope {
+            let signal = fork { s.cancel() }
+            std.tasks.Task.join_ok(move signal)
+        }
+        assert s.state.with { mut t => t.wave.is_empty() && t.sentences.is_empty() }
+        assert s.pull(m)?.is_empty()
+    }
+}

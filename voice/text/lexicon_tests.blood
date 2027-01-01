@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn spoken(lex: Lexicon, text: str) -> str {
+    lex.phonemes(text, { _ => "?" })
+}
+
+test "unknown words reach the guesser intact and only model symbols survive" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        let seen: Vec<str> = []
+        let phones = lex.phonemes("Kevin Qzxurponk!", { word =>
+            seen.push(word.clone())
+            "ʃ🙂ɪ#p"
+        })
+        assert phones == "kˈɛvən ʃɪp!"
+        assert seen.len() == 1 && seen[0] == "Qzxurponk"
+    }
+}
+
+test "empty, punctuation, foreign scripts and long words" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "") == ""
+        assert spoken(lex, "你好 Привет 🙂") == ""
+        assert spoken(lex, "...!?") == "...!?"
+        let word = ""
+        for _ in 0..10000 { word.push("q") }
+        assert spoken(lex, word) == "?"
+    }
+}
+
+test "US forms and capitalized pronouns" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "John's James's cats' dogs") == "ʤˈɑnz ʤˈAmzᵻz kˈæts dˈɔɡz"
+        assert spoken(lex, "We opened sandwiches") == "wˌi ˈOpᵊnd sˈændwˌɪʧᵻz"
+        assert spoken(lex, "I waited") == "ˌI wˈATᵻd"
+        assert spoken(lex, "a cat The apple the dog to eat to go to") == "ɐ kˈæt ði ˈæpᵊl ðə dˈɔɡ tʊ ˈit tə ɡˌO tu"
+        assert spoken(lex, "NASA FBI CDs US UK") == "nˈæsə ˌɛfbˌiˈI sˌidˈiz jˌuˈɛs jˌukˈA"
+        assert spoken(lex, "well-known twenty-one blue-green") == "wˌɛlnˈOn twˌɛntiwˈʌn blˌuɡɹˈin"
+    }
+}
+
+test "the guesser's out-of-vocabulary symbols cannot enter the model" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert lex.phonemes("qxxzvpon", { _ => "k🙂x#@3Z" }) == "kx"
+    }
+}
+
+test "fold accented Latin for CMU but preserve spelling at the guess boundary" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "José café naïve résumé") == "hˌOzˈA kəfˈA nˌIˈiv ɹəzˈum"
+        let seen: Vec<str> = []
+        let phones = lex.phonemes("Qzëñk Qzé's", { word =>
+            seen.push(word.clone())
+            "ʃ"
+        })
+        assert phones == "ʃ ʃ"
+        assert seen.len() == 2 && seen[0] == "Qzëñk" && seen[1] == "Qzé's"
+    }
+}
+
+test "preserve dictionary apostrophes and mixed case compounds" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "'em 'cause") == "əm kˈʌz"
+        assert spoken(lex, "T-shirt U-turn Wi-Fi X-ray") == "tˈiʃˌɜɹt jˈutˌɜɹn wˈIfˌI ˈɛksɹˌA"
+    }
+}
+
+test "opening single quotes do not turn an ordinary word into an unknown elision" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "the 'only' witness") == "ði “ˈOnli” wˈɪtnəs"
+        assert spoken(lex, "He said 'I can't' and left.") == "hˌi sˈɛd “ˌI kˈænt” ænd lˈɛft."
+        assert spoken(lex, "I love rock 'n' roll.") == "ˌI lˈʌv ɹˈɑk ən ɹˈOl."
+        assert spoken(lex, "He shouted, 'Come in!'") == "hˌi ʃˈWTᵻd, “kˈʌm ˈɪn!”"
+    }
+}

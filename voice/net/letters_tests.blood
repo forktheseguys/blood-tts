@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "greedy decoding splits after 62 letters and ignores unsupported scalars" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let ts = voice.Tensors.open("${test_model_dir()}/g2p/g2p_bart_en_us/model.safetensors")?
+        let model = Letters.new(ts)?
+        assert model.guess("k🌕itτten") == "kˈɪtn"
+        assert model.guess("🚀") == "" && model.guess("") == ""
+        assert !model.guess("a").is_empty()
+        let part = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghij"
+        let first = model.guess(part)
+        assert !first.is_empty()
+        assert model.guess("$part${part}water") == "$first${first}wˈɔTəɹ"
+    }
+}

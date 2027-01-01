@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adapted rule list: KittenML tts_norm.py, Apache-2.0. See docs/READING.md.
+namespace voice.text
+
+priv fn unit_name(symbol: str, one: bool) -> str {
+    if symbol is "G" | "M" | "MG" { return "" }
+    let unit = match std.text.ascii_lower_str(symbol) {
+        "km" => "kilometer"
+        "mi" => "mile"
+        "m" => "meter"
+        "cm" => "centimeter"
+        "mm" => "millimeter"
+        "kg" => "kilogram"
+        "mg" => "milligram"
+        "¢" => "cent"
+        "g" => "gram"
+        "lb" | "lbs" => "pound"
+        "oz" => "ounce"
+        "tsp" => "teaspoon"
+        "tbsp" => "tablespoon"
+        "ml" => "milliliter"
+        "l" => "liter"
+        "ft" => return if one { "foot" } else { "feet" }
+        "in" => return if one { "inch" } else { "inches" }
+        "hr" | "hrs" => "hour"
+        "min" | "mins" => "minute"
+        "sec" | "secs" => "second"
+        "ms" => "millisecond"
+        "gb" => "gigabyte"
+        "mb" => "megabyte"
+        "kb" => "kilobyte"
+        "tb" => "terabyte"
+        "kib" => "kibibyte"
+        "mib" => "mebibyte"
+        "gib" => "gibibyte"
+        "hz" => return "hertz"
+        "khz" => return "kilohertz"
+        "mhz" => return "megahertz"
+        "ghz" => return "gigahertz"
+        "kw" => "kilowatt"
+        "mph" => return if one { "mile per hour" } else { "miles per hour" }
+        "kph" => return if one { "kilometer per hour" } else { "kilometers per hour" }
+        "°" => "degree"
+        _ => return ""
+    }
+    if one { unit } else { "${unit}s" }
+}
+
+priv fn rate_unit(s: str) -> str {
+    match std.text.ascii_lower_str(s) {
+        "s" => "second"
+        "h" => "hour"
+        "wk" => "week"
+        "mo" => "month"
+        "yr" => "year"
+        _ => {
+            let unit = unit_name(s, true)
+            if unit.is_empty() { s.clone() } else { unit }
+        }
+    }
+}
+
+priv fn measurement(t: [Token], start: u64, one: bool) -> Option<(str, u64)> {
+    let j = start
+    // Only the paired marks following numbers prove a height, not quotes.
+    if tok(t, j) == "'" && adjacent(t, j) && numeric(tok(t, j + 1)) && tok(t, j + 2) == "\"" && adjacent(t, j + 2) {
+        let inches = tok(t, j + 1)
+        return .Some(("${unit_name("ft", one)} ${integer(inches, false)} ${unit_name("in", inches == "1")}", j + 3))
+    }
+    let square = std.text.eq_ignore_ascii_case(tok(t, j), "sq")
+    if square {
+        j += 1
+        if tok(t, j) == "." { j += 1 }
+        if !(std.text.ascii_lower_str(tok(t, j)) is "ft" | "in" | "mi" | "km" | "m" | "cm" | "mm") { return .None }
+    }
+    let suffix = tok(t, j)
+    let unit = unit_name(suffix, one)
+    if unit.is_empty() { return .None }
+    if square { unit = "square $unit" }
+    let next = tok(t, j + 1)
+    // Detached "in" introduces a place, time or ratio more often than inches.
+    if !square && std.text.eq_ignore_ascii_case(suffix, "in") && !adjacent(t, j) {
+        let label = if j > 0 { preceding_label(t, j - 1) } else { "" }
+        let dimension = next == "by" && numeric(tok(t, j + 2)) && tok(t, j + 3) == "in" ||
+            label == "by" && j >= 3 && tok(t, j - 3) == "in" ||
+            j >= 4 && label == "/" && preceding_label(t, j - 3) is "a" | "an"
+        if label == "let" || (j > 1 && next.is_empty() && label != "ft" && !dimension) { return .None }
+        if !dimension && (alphabetic(next) || numeric(next)) && !(next is "wide" | "long" | "tall" | "deep" | "high" | "thick" | "across") {
+            return .None
+        }
+    }
+    if suffix == "°" {
+        let temp = std.text.ascii_upper_str(next)
+        if temp == "C" { return .Some(("$unit Celsius", j + 2)) }
+        if temp == "F" { return .Some(("$unit Fahrenheit", j + 2)) }
+    }
+    if next == "/" && std.text.ascii_lower_str(tok(t, j + 2)) is "s" | "sec" | "min" | "h" | "hr" {
+        return .Some(("$unit per ${rate_unit(tok(t, j + 2))}", j + 3))
+    }
+    if next == "." && adjacent(t, j + 1) && !final_dot(t, j + 1) && !capital(tok(t, j + 2)) {
+        return .Some((unit, j + 2))
+    }
+    .Some((unit, j + 1))
+}
+
+priv fn symbol(s: str) -> str {
+    match s {
+        "%" => "percent"
+        "&" => "and"
+        "@" => "at"
+        "+" => "plus"
+        "=" => "equals"
+        "×" => "times"
+        "÷" => "divided by"
+        "<" => "less than"
+        ">" => "greater than"
+        "~" => "about"
+        "°" => "degrees"
+        "€" => "euros"
+        "£" => "pounds"
+        "¥" => "yen"
+        "©" => "copyright"
+        "™" => "trademark"
+        "§" => "section"
+        _ => ""
+    }
+}

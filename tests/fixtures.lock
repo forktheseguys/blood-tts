@@ -1,0 +1,43 @@
+{
+  "files": {
+    "bart.safetensors": "5c3985ee03f42edde20bab0b3dd96b97a6d82d37fde4fc3add9374eebbc5cfde",
+    "onnx-weights.safetensors": "67303b4777bc0da7c96512f79a88d322f6ea9366cc38114eea714be4e19c0dde",
+    "s00.safetensors": "04258f28d2bbb6709f066454b6477fd0e91260223032e5da01efb9e260ec5c06",
+    "s01.safetensors": "7ef6c018ffd0da1c220aa2f28f43d4713b55971622b27634a079737e697af12b",
+    "s02.safetensors": "131efc7c87d2fcfa86b417ce99fe089357bb7194d96c6d2cba8daf80a6744f33",
+    "s03.safetensors": "2ccfd25aef0affc6f373a08d2c90fb00a7c2a094de1d9af5586b2bd0ac9a6e14",
+    "s04.safetensors": "6b7153570e7279e9e1876430ae3f50abf83f9e157131f39d773dd47442022784",
+    "s05.safetensors": "b4e9f9a02570ad3e7e1cc36e16b39867d3a6def3234862e6612424a7b28a393a",
+    "s06.safetensors": "6018aedc51c21df610bdeb2de05af4d0b98315546999c590944d0cb1d4f55c7a",
+    "s07.safetensors": "6f2f97a3bb53baf7b893efa9ccd4d4014ef566f0afda49a54a2edd6d488c8278",
+    "s08.safetensors": "2cb1c37807b32fdf6dfc638990df5750f588796c76fddf96ed2785abfd4eb71a",
+    "s09.safetensors": "ae2a2458fb5c8305856009a81ff9608e69b9e1d740f6f60727bb9c6ac620f4f0",
+    "s10.safetensors": "588078d532e3f5a1eb71cecaca520a4ba417a9da88495ab3110385c7f5a7442b",
+    "s11.safetensors": "c398cac7e86f2d15514798b9cd3109586abdd50aea6a8de6b9f04b1506d4d99d",
+    "s12.safetensors": "765c90fdb87cd362896e15dfe671ea6ad3bd11490a0878533c55919bbca404ee",
+    "stages.onnx": "e875e1617914923217d3974c92a98891ed182e176a4042c4e2fb50ad34b70730"
+  },
+  "id": "nano-324cbd0245e101958eb2",
+  "inputs": {
+    "model/kitten/config.json": "165db76ea801f743b41ab922bdb50d0fcd40ea2b03db1dd0c9c3ce240cf73db7",
+    "model/kitten/g2p/cmu_misaki_us.json": "ae564e1a76df3501058a5ec99d135d016759c9475042fb6c3811374daee1ef04",
+    "model/kitten/g2p/g2p_bart_en_us/config.json": "8deb3537fb29c63cd9f20d75515ae06e4c92f1b6db0703a2d45bca95b33a53a4",
+    "model/kitten/g2p/g2p_bart_en_us/model.safetensors": "dc4a02e62d4fcb4bb4097ecf00db89b8e1a12a549a52ab6adfbba220b80a55c5",
+    "model/kitten/kitten_tts_2_nano_en.safetensors": "fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7",
+    "model/kitten/vocab.json": "f96ba7baac25095152c28d9d23bca33685cd7411aad802f9fb1c9a3d2b06d046",
+    "model/kitten/voices_en.npz": "8dd673489b0130f23dd32d8c8b7cd49cf454cad029eaa6f0cd8c0f386c374e3e",
+    "sources/KittenTTS/kittenml/__init__.py": "559dec2cdb81eb2c3c87ec95a47a41759290df1c08e76b2b663199e5a6936829",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/__init__.py": "f8e0679a64860654867fe46096dd8b5bbf1c99e707b4c9339eaeea4cd775685b",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/frontend/__init__.py": "f66be24da91d086b1416a8aaf22b951890e96923f5872dee214d399c2770feeb",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/frontend/english.py": "21b481e667de7868efae3cb0de1aaed605e0db2d6894585f87c547bf1a7d5a18",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/model.py": "3ca47d2f9b36da94ff65173e921ec12316290bd9c9ef248336984858289a84f2",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/networks/__init__.py": "2d9448c646ce3ca8c7f496f1c840c44301c8b54aa4415522cdf89d164fee8a4c",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/networks/custom_stft.py": "f87ac345281f7681d1b1311b5fbcafec2795bee51630044f173df00d929eff03",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/networks/istftnet_mini_2.py": "5fd5e4411e0741bbbe2c5df8ce23ccae5a1d6c29a2c7abda1b58ea8d10916b13",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/networks/modules.py": "1760a30ce5e3b1becd7aa757283ca2c752bca1ba10dabab91c1eac31f643718b",
+    "sources/KittenTTS/kittenml/kittentts2_tiny/torch_model.py": "922e2f2cc15a65eaf32a629b64c7e2e78434f0bef42aa389b85d05f2286d07f2",
+    "sources/KittenTTS/kittenml/preprocess.py": "7c6d10201e26d13e57a5e7081a9e6ad42e08abd454e0425a2f4235577a5650a8",
+    "sources/KittenTTS/kittenml/repo.py": "1065c698337ec2a45ca31dca022682d9df0bcb45132be677a52e593700f11da8",
+    "sources/kitten-hf/kitten_tts_2_nano_en.onnx": "3a63a18b3f5cb1dbd99d7f53cb60fdb995e23a21e98d21f9f32d378668dab98e"
+  }
+}

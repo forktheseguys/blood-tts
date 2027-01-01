@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "vector nonlinearities agree with double precision across model ranges" {
+    for j in 0..4401 {
+        let start = (j.to_f32() - 2200.0) * 0.04
+        let v = std.simd.f32x4.from_array([start, start + 0.01, start + 0.02, start + 0.03])
+        let a = std.simd.f32x4.to_array(exp4(v))
+        let b = std.simd.f32x4.to_array(tanh4(v))
+        let c = std.simd.f32x4.to_array(gelu4(v))
+        let d = std.simd.f32x4.to_array(gelu_new4(v))
+        let e = std.simd.f32x4.to_array(sigmoid4(v))
+        for i in 0..4 {
+            let x = std.simd.f32x4.lane(v, i).to_f64()
+            assert close(a[i], x.exp())
+            assert close(b[i], x.tanh())
+            assert close(c[i], x * 0.5 * (1.0 + (x / 1.4142135623730951).erf()))
+            let u = 0.7978845608028654 * (x + 0.044715 * x * x * x)
+            assert close(d[i], x * 0.5 * (1.0 + u.tanh()))
+            assert close(e[i], 1.0 / (1.0 + (-x).exp()))
+        }
+    }
+}
+
+test "angles include axes quadrants small snake arguments and accumulated phase" {
+    for j in 0..16385 {
+        let t = (j.to_f32() - 8192.0) / 256.0
+        let v = std.simd.f32x4.from_array([t, t * 5.3, t * 120.0, t * 300000.0])
+        let u = std.simd.f32x4.from_array([1.0, -0.5, 0.0, 0.01 - t * t])
+        let a = std.simd.f32x4.to_array(sin4(v))
+        let b = std.simd.f32x4.to_array(cos4(v))
+        let p = std.simd.f32x4.to_array(atan24(v, u))
+        let q = std.simd.f32x4.to_array(atan24(u, v))
+        for i in 0..4 {
+            let x = std.simd.f32x4.lane(v, i).to_f64()
+            let y = std.simd.f32x4.lane(u, i).to_f64()
+            assert close(a[i], x.sin())
+            assert close(b[i], x.cos())
+            assert close(p[i], std.f64.atan2(x, y))
+            assert close(q[i], std.f64.atan2(y, x))
+        }
+    }
+}
+
+test "softmax subtracts max on every row including tails and singletons" {
+    provide { std.tasks.PoolTasks } {
+        for width in [1u64, 3, 5, 64, 511, 512] {
+            let x = samples(width * 17, 15)
+            for i in 0..x.len() {
+                x[i] = x[i] * (i / width).to_f32() * 16.0 - 1000.0
+            }
+            // A dominant logit followed by terms below half an ulp of 1.
+            for i in 1..width { x[i] = -1017.0 }
+            let first: Vec<f32> = []
+            for threads in [1u64, 2, 4, 8] {
+                let v = x.clone()
+                softmax(mut v, width, threads)
+                for t in 0..17 {
+                    let sum: f64 = 0.0
+                    for i in 0..width { sum += (x[t * width + i].to_f64() + 1000.0).exp() }
+                    for i in 0..width {
+                        let j = t * width + i
+                        assert close(v[j], (x[j].to_f64() + 1000.0).exp() / sum)
+                    }
+                }
+                if threads == 1 { first = move v } else { assert identical(first, v) }
+            }
+        }
+    }
+}

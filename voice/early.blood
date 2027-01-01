@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+// Keep the full decoder input, not a second plan or a running worker.
+priv struct Remaining {
+    priv frames: voice.net.SoundFrames
+    priv durations: Vec<u64>
+    priv splice: u64
+    priv overlap: Vec<f32>
+}
+
+// 80 Hz. Budget for the opening pause, then grow with the full generator's work.
+priv fn prefix_frames(total: u64, speed: f32) -> u64 {
+    if total < 400 { return 0 }
+    // A slower, quieter attack needs the wider window for stable trim.
+    if speed < 1.0 { return 64 + total * 3 / 10 }
+    if speed > 1.0 { return 80 + total / 5 }
+    // Reserve the pause and splice, then twice 31.25 ms per second.
+    68 + total / 16
+}
+
+priv fn windows(total: u64, first: u64, speed: f32) -> Vec<voice.net.SoundSpan> {
+    let spans: Vec<voice.net.SoundSpan> = [voice.net.SoundSpan { start: 0, count: first }]
+    // Sample more of the level distribution on longer inputs. A sparse
+    // preview can move a quiet attack across the opening trim threshold.
+    let probes = std.num.clamp(total / 40, if speed == 1.0 { 16u64 } else { 12u64 }, 24)
+    let width = if speed == 1.0 { std.num.clamp(total / 100, 6u64, 16) } else { 16u64 }
+    let intervals = probes - 1
+    for i in 0..probes {
+        let start = first + (i * (total - first - width) + intervals / 2) / intervals
+        spans.push(voice.net.SoundSpan { start, count: width })
+    }
+    spans
+}
+
+priv fn begin_wave(mut t: Stream, m: Speech, plan: Plan, threads: u64, stop: Stop)
+    needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
+    let total: u64 = 0
+    for d in plan.durations { total += 2 * d }
+    let first = prefix_frames(total, t.speed)
+    if first == 0 {
+        t.wave = m.render(plan, t.key, t.speed, threads, stop)?
+        return
+    }
+    let style = m.styles.row(t.key, plan.durations.len())?
+    let frames = m.weights.decode(plan, style, threads, stop)?
+    let prefix = m.weights.window(frames, style, Noise.seeded(2718),
+        windows(total, first, t.speed), 0, threads, stop)?
+    let end = prefix.len()
+    let early = trim_wave(move prefix, plan.durations[0], stop)?
+    // Leave 50 ms beside the probe boundary. Hold back another 30 ms to mix.
+    if early.len() <= 1920 { fail .Invalid("short opening") }
+    let splice = end - 1920
+    let offset = early.len() - 1920
+    let overlap = early.view_of()[offset..offset + 720].to_vec()
+    early.truncate(offset)
+    t.wave = move early
+    t.pending = .Some(Remaining { frames, durations: plan.durations.clone(), splice, overlap })
+}
+
+priv fn resume_wave(mut t: Stream, m: Speech, rest: Remaining, threads: u64, stop: Stop)
+    needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
+    let style = m.styles.row(t.key, rest.durations.len())?
+    let wave = m.weights.wave(rest.frames.coarse, rest.frames.f0, style,
+        Noise.seeded(2718), threads, stop)?
+    let end = wave_end(wave.len(), rest.durations)
+    let exact = finish_wave(move wave, rest.durations, t.speed, stop)?
+    // The peaks can differ. Translate the absolute splice into file coordinates
+    // only now, when we know how many samples the file trimmed at the front.
+    let cut = end - exact.len()
+    if rest.splice < cut || rest.splice + 720 > end { fail .Invalid("short continuation") }
+    let offset = rest.splice - cut
+    for i in 0..720 {
+        let a = i.to_f32() / 719.0
+        let j = offset + i
+        exact[j] = rest.overlap[i] * (1.0 - a) + exact[j] * a
+    }
+    t.at = offset
+    t.wave = move exact
+}

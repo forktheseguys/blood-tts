@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "sorted pages supply gold, silver, CMU and alternate readings" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert lookup(lex, "cat", 0, true) == "kˈæt"
+        assert lookup(lex, "aaron", 0, true) == "ˈɛɹən"
+        assert lookup(lex, "kevin", 0, true) == "kˈɛvən"
+        assert lookup(lex, "kevin", 0, false) == ""
+        assert lookup(lex, "record", 3, true) == "ɹəkˈɔɹd"
+        assert lookup(lex, "qxzrcpt", 0, true) == ""
+    }
+}
+
+test "missing, short or changed dictionary is an error" {
+    provide { std.sys.Host } {
+        assert (try Lexicon.open("data/absent.lex")).is_err()
+        assert (try Lexicon.open("NOTICE")).is_err()
+        let raw = std.sys.Fs.read("data/english.lex")?
+        raw[10345] = raw[10345] ^ 1
+        provide { std.sys.MemFs } {
+            std.sys.Fs.write("bad.lex", raw)?
+            assert (try Lexicon.open("bad.lex")).is_err()
+        }
+    }
+}

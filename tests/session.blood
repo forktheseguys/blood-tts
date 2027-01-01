@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace app.session
+
+// A delayed fork requests cancellation while the caller is inside pull.
+// Time to the caller's return, not just the atomic store. A late fork may
+// miss the pull; in that case don't manufacture a zero-latency sample.
+priv fn interrupt(s: voice.Session, m: voice.Speech, delay: u64) -> u64
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let elapsed: u64 = 0
+    scope {
+        let task = fork {
+            let _ = try std.tasks.sleep(std.time.nanos(delay))
+            let requested = std.perf.now_ns()
+            s.cancel()
+            (requested, std.perf.now_ns())
+        }
+        let began = std.perf.now_ns()
+        let chunk = try s.pull(m)
+        let returned = std.perf.now_ns()
+        let (requested, signalled) = std.tasks.Task.join_ok(move task)
+        let pcm = chunk?
+        // A requester may be descheduled between its timestamp and the store.
+        // Don't call that an active interruption or count it as a fast stop.
+        if returned > signalled { assert pcm.is_empty() }
+        if requested >= began && returned > requested && pcm.is_empty() {
+            elapsed = returned - requested
+        }
+    }
+    assert s.pull(m)?.is_empty()
+    s.cancel()
+    assert s.pull(m)?.is_empty()
+    elapsed
+}
+
+priv fn cancellations(s: voice.Session, m: voice.Speech, key: str)
+    needs { std.sys.Stdio, std.tasks.Tasks, Heap } fails { std.sys.IoError, voice.ModelError } {
+    let text = ""
+    for _ in 0..87 { text.push("go ") }
+    text.push("a")
+    let parts = m.utterances(voice.text.sentences(text))
+    assert parts.len() == 1 && std.text.char_count(parts[0]) == 350
+    let rng = std.rand.seeded(343)
+    let first = whole(s, m, key, 2.0, "Hi.")?
+    let start = std.perf.now_ns()
+    let short = "Help me."
+    let _ = whole(s, m, key, 2.0, short)?
+    let short_ns = std.perf.now_ns() - start
+    // Include the second plan, starting the timer only after all chunks of
+    // the first have been returned. Pulling that first part must not waste
+    // time synthesizing the second.
+    let i: u64 = 0
+    while i < 50 {
+        s.start(key, 2.0)?
+        if i % 5 == 0 { s.feed("Hi.\n\n") }
+        let sound = i % 5 == 1 || i % 5 == 3
+        s.feed(if sound { short } else { text })
+        s.finish()
+        if i % 5 == 0 {
+            let a = std.bytes.Bytes.new()
+            while a.len() < first.len() {
+                let c = s.pull(m)?
+                assert !c.is_empty() && c.len() <= 4800
+                a.push_bytes(c.view_of())
+            }
+            assert std.bytes.eq(first.view_of(), a.view_of())
+        }
+        // Vary the point over a complete short synthesis too, rather than
+        // only interrupting the relatively long first network of 350 phones.
+        let delay = if sound { rng.below(std.num.min(short_ns, 400000000)) + 1 }
+            else { 1000000 + rng.below(69000000) }
+        std.sys.Stdio.write_out("ready\n")?
+        let go = std.bytes.Bytes.new()
+        assert std.sys.Stdio.read_in_max(mut go, 1)? == 1
+        let elapsed = interrupt(s, m, delay)?
+        if elapsed == 0 { std.sys.Stdio.write_out("miss\n")?; continue }
+        std.sys.Stdio.write_out("cancel $i $delay $elapsed\n")?
+        assert std.sys.Stdio.read_in_max(mut go, 1)? == 1
+        if i % 5 == 4 { sample("stopped", i + 1)? }
+        i += 1
+    }
+    let again = whole(s, m, key, 2.0, "Hi.")?
+    assert std.bytes.eq(first.view_of(), again.view_of())
+    for j in 0..12 {
+        drop_partial(m, key)?
+        sample("dropped", j)?
+    }
+}
+
+priv fn drop_partial(m: voice.Speech, key: str) needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let partial = voice.Session.new(8)
+    defer partial.close()
+    partial.start(key, 2.0)?
+    partial.feed("Hi.\n\n")
+    assert !partial.pull(m)?.is_empty()
+}
+
+priv fn drain(s: voice.Session, m: voice.Speech, mut out: std.bytes.Bytes)
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    while true {
+        let chunk = s.pull(m)?
+        if chunk.is_empty() { break }
+        assert chunk.len() <= 4800 && chunk.len() % 2 == 0
+        out.push_bytes(chunk.view_of())
+    }
+}
+
+priv fn divided(s: voice.Session, m: voice.Speech, key: str, speed: f32, text: str, mut rng: std.rand.Rng)
+    -> std.bytes.Bytes needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let out = std.bytes.Bytes.new()
+    s.start(key, speed)?
+    let i: u64 = 0
+    while i < text.len() {
+        let start = i
+        for _ in 0..1 + rng.below(4) {
+            if i == text.len() { break }
+            i += std.text.scalar_len(text.byte(i))
+        }
+        s.feed(text[start..i])
+        drain(s, m, mut out)?
+    }
+    s.finish()
+    drain(s, m, mut out)?
+    out
+}
+
+priv fn whole(s: voice.Session, m: voice.Speech, key: str, speed: f32, text: str)
+    -> std.bytes.Bytes needs { std.tasks.Tasks } fails { voice.ModelError } {
+    s.start(key, speed)?
+    s.feed(text)
+    s.finish()
+    let out = std.bytes.Bytes.new()
+    drain(s, m, mut out)?
+    assert !out.is_empty()
+    out
+}
+
+priv fn splits(s: voice.Session, m: voice.Speech, voices: voice.Voices, work: str)
+    needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, std.json.Bad, voice.ModelError } {
+    let cases = std.json.decode_bytes<Vec<str>>(std.sys.Fs.read("$work/cases.json")?)?
+    assert cases.len() == 20
+    let rng = std.rand.seeded(971)
+    for i in 0..cases.len() {
+        let key = voices.items[i % 10].key
+        let speed: f32 = if i < 10 { 2.0 } else { 1.5 }
+        let a = whole(s, m, key, speed, cases[i])?
+        let b = divided(s, m, key, speed, cases[i], mut rng)?
+        assert std.bytes.eq(a.view_of(), b.view_of())
+        std.sys.Fs.write_atomic("$work/$i.pcm", b.view_of())?
+    }
+}
+
+// Darwin malloc/malloc.h: a null zone sums all zones. Track live bytes,
+// not just resident pages that the allocator may keep after free.
+@repr(C)
+priv struct Statistics {
+    blocks: u32
+    used: u64
+    peak: u64
+    reserved: u64
+}
+
+priv extern service Heap {
+    fn statistics(zone: u64, mut stats: Statistics) = "malloc_zone_statistics";
+}
+
+priv fn sample(label: str, i: u64) needs { std.sys.Stdio, Heap } fails { std.sys.IoError } {
+    let stats = Statistics { blocks: 0, used: 0, peak: 0, reserved: 0 }
+    Heap.statistics(0, mut stats)
+    let bytes = std.perf.rss_bytes() ?? 0
+    assert bytes > 0 && stats.used > 0
+    std.sys.Stdio.write_out("$label $i $bytes ${stats.used} ${stats.blocks}\n")?
+}
+
+priv fn memory(s: voice.Session, m: voice.Speech, key: str)
+    needs { std.sys.Stdio, std.tasks.Tasks, Heap } fails { std.sys.IoError, voice.ModelError } {
+    // Each run must both produce and drain speech. Reuse the same distribution
+    // of shapes between batches so RSS growth isn't just a longer sentence.
+    let texts = ["Hi.", "No!", "Go.", "Yes?"]
+    for i in 0..220 {
+        let audio = whole(s, m, key, 2.0, texts[i % 4])?
+        assert audio.len() > 4800
+        if i % 4 == 3 { sample("memory", i + 1)? }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.json.Bad, voice.ModelError } {
+    provide { std.sys.Host, std.tasks.PoolTasks, Heap } {
+        let args = std.os.args()
+        let work = args[0]
+        let voices = voice.Voices.open("$work/model/config.json")?
+        let m = voice.Speech.open("$work/model", 8)?
+        let s = voice.Session.new(8)
+        defer s.close()
+        if args[1] == "proof" {
+            let single = voice.Session.new(1)
+            defer single.close()
+            let pcm = whole(single, m, voices.items[0].key, 2.0, args[2])?
+            std.sys.Stdio.write_out(pcm.view_of())?
+            return
+        }
+        if args[1] == "splits" { splits(s, m, voices, work)? }
+        else if args[1] == "memory" { memory(s, m, voices.items[0].key)? }
+        else if args[1] == "cancel" { cancellations(s, m, voices.items[0].key)? }
+        else { fail .Invalid("unknown session test") }
+    }
+}

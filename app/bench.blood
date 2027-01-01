@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace app.bench
+
+priv fn bench_data(n: u64, seed: u64) -> Vec<f32> {
+    let rng = std.rand.seeded(seed)
+    let v = Vec.with_capacity<f32>(n)
+    for _ in 0..n { v.push(rng.unit_f32() - 0.5) }
+    v
+}
+
+priv fn measure(name: str, rows: u64, inputs: u64, outputs: u64, kernel: u64, d: u64)
+    needs { std.tasks.Tasks, std.sys.Stdio } fails { std.sys.IoError } {
+    let x = bench_data(rows * inputs, 72)
+    let w = bench_data(outputs * inputs * kernel, 81)
+    let b = bench_data(outputs, 23)
+    let f = voice.net.Filter.new(w, b, inputs, kernel)
+    let half = kernel / 2
+    let pad = d * half
+    // At either end omit a triangle of missing taps (not multiplied).
+    let count = (rows * kernel - d * half * (half + 1)) * outputs * inputs
+    for threads in [1u64, 4] {
+        let warm = f.conv(x, 1, pad, d, threads)
+        let _ = warm[0].black_box()
+        let start = std.perf.now_ns()
+        let y = if kernel == 1 { f.linear(x, threads) } else { f.conv(x, 1, pad, d, threads) }
+        let ns = std.perf.now_ns() - start
+        let sum: f64 = 0.0
+        for v in y { sum += v.to_f64() }
+        let rate = count.to_f64() / ns.to_f64()
+        std.sys.Stdio.write_out("$name $threads $count $ns $rate $sum\n")?
+    }
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        std.sys.Stdio.write_out("shape threads MACs ns GMAC/s sum\n")?
+        for d in [1u64, 3, 5] { measure("48x11/d$d", 4800, 48, 48, 11, d)? }
+        measure("768x2048", 48, 768, 2048, 1, 1)?
+        measure("768x768", 48, 768, 768, 1, 1)?
+    }
+}

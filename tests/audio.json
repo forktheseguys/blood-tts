@@ -1,0 +1,332 @@
+[
+  {
+    "voice": "iris",
+    "text": "The train arrives before noon.",
+    "expected": {
+      "sha256": "e51640fa136e3cceb8131efc3ee80e46f599b4bcc9de73c7039bc91791789804",
+      "seconds": 1.81,
+      "rms": 0.0838407173349853,
+      "clipped": 0.0,
+      "transcript": "The train arrives before noon."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "Please put the blue bowl by the window.",
+    "expected": {
+      "sha256": "c3081c44fb49c06724533694b82583c8576fc6274b87093d39b7ffcf600fff8a",
+      "seconds": 2.315,
+      "rms": 0.11439561231603297,
+      "clipped": 0.0,
+      "transcript": "Please put the blue bowl by the window."
+    }
+  },
+  {
+    "voice": "max",
+    "text": "I have 12 cats.",
+    "expected": {
+      "sha256": "c8538d9df4e75d30904477b653706a72f40be2b2eaa1f55d38e0658f85d04097",
+      "seconds": 1.855,
+      "rms": 0.06203496504870744,
+      "clipped": 0.0,
+      "transcript": "I have 12 cats."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "Where is my red hat?",
+    "expected": {
+      "sha256": "66e58cbd523988152a0814f3fa2dcd865463248459efeb6af3391e03b38259c8",
+      "seconds": 1.335,
+      "rms": 0.17021717747172938,
+      "clipped": 0.0,
+      "transcript": "Where is my red hat?"
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "David came home.",
+    "expected": {
+      "sha256": "966deb91adc3bb230ac81295ac6f395da05ec92e07e387ad208db1f5780d6da3",
+      "seconds": 1.19,
+      "rms": 0.060512402035107354,
+      "clipped": 0.0,
+      "transcript": "David came home."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "Are you ready?",
+    "expected": {
+      "sha256": "63df24f600c9f2108dd12d00c3f8ef5fbf4eb0352ecd87bd98e6486168d60645",
+      "seconds": 1.01,
+      "rms": 0.12405783602431497,
+      "clipped": 0.0,
+      "transcript": "Are you ready?"
+    }
+  },
+  {
+    "voice": "max",
+    "text": "Open the door, please.",
+    "expected": {
+      "sha256": "8c9571cf2d8b02a2a336aee4382891cf15befb49530ae0a940fcadc269f75919",
+      "seconds": 1.925,
+      "rms": 0.07103204256406065,
+      "clipped": 0.0,
+      "transcript": "Open the door, please."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "The glass fell twice.",
+    "expected": {
+      "sha256": "87b45618d50e71096c8e1b10e3255993a4fbfd2bb07ac78f869a5c6c1aade68b",
+      "seconds": 1.345,
+      "rms": 0.1376027822678041,
+      "clipped": 0.0,
+      "transcript": "The glass fell twice."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "Alice found 3 letters in the mail.",
+    "expected": {
+      "sha256": "81f84e4cf39210bc79fba79f9fb7390be38f3b46324360b51e69b8bb87286f1d",
+      "seconds": 2.2,
+      "rms": 0.07531343429709592,
+      "clipped": 0.0,
+      "transcript": "Alice found three letters in the mail."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "Can we meet in Boston on Friday?",
+    "expected": {
+      "sha256": "fd2d45667dbee21b1fff57bffd2fd27c04e10d38bacc8ea3bb6273181c8f7f98",
+      "seconds": 2.145,
+      "rms": 0.12024149057174334,
+      "clipped": 0.0,
+      "transcript": "Can we meet in Boston on Friday?"
+    }
+  },
+  {
+    "voice": "max",
+    "text": "She ran 5 miles before breakfast.",
+    "expected": {
+      "sha256": "2c7e5753cb250e6665cb14fddb0d72fd24b36db779bd0375e30dda3a6ef4d7f4",
+      "seconds": 3.11,
+      "rms": 0.058857266166616885,
+      "clipped": 0.0,
+      "transcript": "She ran five miles before breakfast."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "Robert will call you after lunch.",
+    "expected": {
+      "sha256": "939fe762ec70e14211a19a6a7f9ddb5c87e62a9086a00d0b334b27041a0850d1",
+      "seconds": 2.19,
+      "rms": 0.13911032916608324,
+      "clipped": 0.0,
+      "transcript": "Robert will call you after lunch."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "We need 24 chairs for the wedding.",
+    "expected": {
+      "sha256": "1d23bb84f8be1a6cddc3519bcad890ade26f47c8e3be7fecdb36ba12af117ee5",
+      "seconds": 2.36,
+      "rms": 0.06185267519304139,
+      "clipped": 0.0,
+      "transcript": "We need 24 chairs for the wedding."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "Did you hear the owl last night?",
+    "expected": {
+      "sha256": "3f0448c865c99a7a2d52524fd364f08ef95be03caa56294e9a44c71615089c5d",
+      "seconds": 1.89,
+      "rms": 0.13041864055729677,
+      "clipped": 0.0,
+      "transcript": "Did you hear the owl last night?"
+    }
+  },
+  {
+    "voice": "max",
+    "text": "Take the first left after the bridge.",
+    "expected": {
+      "sha256": "325587232a9be7a32da627283b05e95988ea4b48eac4894f4af868a9fa52ffef",
+      "seconds": 2.855,
+      "rms": 0.05309693811221773,
+      "clipped": 0.0,
+      "transcript": "Take the first left after the bridge."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "I bought 2 tickets for the evening train to London.",
+    "expected": {
+      "sha256": "808be0e32f98a9f7380fbe679fa7c9f861faac587f49ca1a775b3db4e3c2a313",
+      "seconds": 3.27,
+      "rms": 0.1587004596672773,
+      "clipped": 0.0,
+      "transcript": "I bought two tickets for the evening train to London."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "Please tell Mary that the meeting starts at 9 tomorrow morning.",
+    "expected": {
+      "sha256": "5330d70fee40fd0a742d0792b9220ef364af2c673e9f7e813ed409ef42227bf2",
+      "seconds": 3.58,
+      "rms": 0.06683941120658321,
+      "clipped": 0.0,
+      "transcript": "Please tell Mary that the meeting starts at 9 tomorrow morning."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "It took 15 minutes to walk from the school to the library.",
+    "expected": {
+      "sha256": "d1f103fa517b5345f2d74d8c669bad9ac7ca670b191d9b17b981a573168feff6",
+      "seconds": 3.49,
+      "rms": 0.10396764172400651,
+      "clipped": 0.0,
+      "transcript": "It took 15 minutes to walk from the school to the library."
+    }
+  },
+  {
+    "voice": "max",
+    "text": "The children left their boots outside and ran into the kitchen.",
+    "expected": {
+      "sha256": "5ee9c483f98973a5312c8ad4bccb1eeb96c43c4d9c30939762836c60ca5c0b65",
+      "seconds": 4.525,
+      "rms": 0.061541164276670224,
+      "clipped": 0.0,
+      "transcript": "The children left their boots outside and ran into the kitchen."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "After a long flight, James went straight to sleep on the sofa.",
+    "expected": {
+      "sha256": "0a46ba0e4d996877af4c45bf582daa371d1f53280e3ddc89acde831e203837fe",
+      "seconds": 3.865,
+      "rms": 0.17588899775281072,
+      "clipped": 0.0,
+      "transcript": "After a long flight, James went straight to sleep on the sofa."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "The wind is picking up, so bring a warm coat and a scarf.",
+    "expected": {
+      "sha256": "ec627d87f63c62ebc113856e8d3c7b5b984d642377df08c030d9b8ec7930e647",
+      "seconds": 3.435,
+      "rms": 0.06903415768412538,
+      "clipped": 0.0,
+      "transcript": "The wind is picking up so bring a warm coat and a scarf."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "Our little garden has 36 tomato plants and a row of white roses.",
+    "expected": {
+      "sha256": "f209004d783ea522f46ada7c365057b9515d37db46a5216792093c4e14300bca",
+      "seconds": 4.355,
+      "rms": 0.10090326538364998,
+      "clipped": 0.0,
+      "transcript": "Our little garden has 36 tomato plants and a row of white roses."
+    }
+  },
+  {
+    "voice": "max",
+    "text": "When the lights went out, everyone in the room started singing together.",
+    "expected": {
+      "sha256": "47f6dd36adbbac850bbfb50b8dfe2465756119bc33c1cff4d84090dc861bf313",
+      "seconds": 4.625,
+      "rms": 0.07120348799242925,
+      "clipped": 0.0,
+      "transcript": "When the lights went out, everyone in the room started singing together."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "If you see Emily at the market, ask her to bring some fresh bread.",
+    "expected": {
+      "sha256": "50ef387ad07f053efe47044fabe4bcd630c9603a3e4580f9a28e5fcacfdfac4c",
+      "seconds": 3.98,
+      "rms": 0.16497283046018543,
+      "clipped": 0.0,
+      "transcript": "If you see Emily at the market, ask her to bring some fresh bread."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "Before you leave the house this morning, please check the weather and take a raincoat if the clouds look dark.",
+    "expected": {
+      "sha256": "46bb669546bc08b13f4eff188ad1bef534c3cee440b77a1ace364c1c60505536",
+      "seconds": 5.94,
+      "rms": 0.07132770252144349,
+      "clipped": 0.0,
+      "transcript": "Before you leave the house this morning, please check the weather and take a raincoat if the clouds look dark."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "On the way back from the lake, we stopped at a farm to buy a basket of apples and some honey.",
+    "expected": {
+      "sha256": "b610b22085fe9f1765e6571367bbfab91101d77b59ab161cbaa745fcaba0ecd7",
+      "seconds": 5.515,
+      "rms": 0.11064315221341582,
+      "clipped": 0.0,
+      "transcript": "On the way back from the lake, we stopped at a farm to buy a basket of apples and some honey."
+    }
+  },
+  {
+    "voice": "max",
+    "text": "With only 20 seconds left on the clock, the captain caught the ball and sent it flying over the fence.",
+    "expected": {
+      "sha256": "9f0241f25b4779cd89757275e005d9eae55b74ec10159b954573f2d55c661695",
+      "seconds": 6.915,
+      "rms": 0.06864728126810364,
+      "clipped": 0.0,
+      "transcript": "With only 20 seconds left on the clock, the captain caught the ball and sent it flying over the fence."
+    }
+  },
+  {
+    "voice": "eleanor",
+    "text": "As the boat drifted slowly away from the shore, a small brown dog ran to the end of the wooden dock and began to bark.",
+    "expected": {
+      "sha256": "7d9512b309c7761a034e697c1d6332df92f554bde482b17b026496fc81fdf5a7",
+      "seconds": 7.06,
+      "rms": 0.18279725231302926,
+      "clipped": 0.0,
+      "transcript": "As the boat drifted slowly away from the shore, a small brown dog ran to the end of the wooden dock and began to bark."
+    }
+  },
+  {
+    "voice": "otis",
+    "text": "After dinner we sat around the fire and listened to my grandmother tell us about the winter she spent in the mountains with her sister and their 3 little dogs.",
+    "expected": {
+      "sha256": "7843aac8eb767e7b33b6ff379d56d680144c0871960ebe985f302924aefb4898",
+      "seconds": 8.775,
+      "rms": 0.11346758054799662,
+      "clipped": 0.0,
+      "transcript": "After dinner we sat around the fire and listened to my grandmother tell us about the winter she spent in the mountains with her sister and their three little dogs."
+    }
+  },
+  {
+    "voice": "iris",
+    "text": "When the last train pulled away from the little station by the river, we packed our maps and followed a narrow trail over the old stone bridge, through the quiet woods and past the fields where a flock of wild geese had stopped to rest on their long journey south for the winter, just as the sun was setting.",
+    "expected": {
+      "sha256": "7403554250358aed070e0ded25d2f6a67ad33db76530ffd35534465360f720ee",
+      "seconds": 15.15,
+      "rms": 0.10182332538987006,
+      "clipped": 0.0,
+      "transcript": "When the last train pulled away from the little station by the river, we packed our maps and followed a narrow trail over the old stone bridge, through the quiet woods, and passed the fields where a flock of wild geese had stopped to rest on their long journey south for the winter, just as the sun was setting."
+    }
+  }
+]

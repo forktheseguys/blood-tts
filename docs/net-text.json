@@ -1,0 +1,29 @@
+{
+  "command": "sh checks/net-text.sh check",
+  "fixture_set": "nano-324cbd0245e101958eb2",
+  "sentences_per_model": 13,
+  "exact_durations_per_model": 717,
+  "rounding_exceptions": [],
+  "minimum_signal_to_difference_db": {
+    "torch": {
+      "albert": 112.1,
+      "text": 128.55,
+      "prosody": 116.87
+    },
+    "onnx": {
+      "albert": 105.43,
+      "text": 128.94,
+      "prosody": 111.46
+    }
+  },
+  "product_against_onnx": {
+    "rejected": 13,
+    "maximum_albert_db": 34.95
+  },
+  "exact_bart_words": 36,
+  "identical_threads": [
+    1,
+    4,
+    8
+  ]
+}

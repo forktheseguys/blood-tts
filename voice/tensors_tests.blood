@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+@derive(std.Json)
+priv struct Expected { key: str, shape: Vec<u64>, size: u64 }
+
+test "all tensor shapes and every f32 bit agree with numpy" {
+    provide { std.sys.Host } {
+        let tmp = examples("tensors")?
+        defer tmp.close_quiet()
+        let dir = tmp.path()
+        let ts = Tensors.open("${model_dir()}/kitten_tts_2_nano_en.safetensors")?
+        assert ts.len() == 568
+        let dims = ts.shape("bert.embeddings.position_embeddings.weight")?
+        assert dims.len() == 2 && dims[0] == 512 && dims[1] == 128
+        let raw = std.sys.Fs.read("$dir/numpy")?
+        let manifest = std.sys.Fs.read_text("$dir/manifest")?
+        let expected = std.json.decode<Vec<Expected>>(manifest)?
+        assert expected.len() == ts.len()
+        let at: u64 = 0
+        for item in expected {
+            assert std.slice.eq(ts.shape(item.key)?, item.shape.view_of())
+            let x = ts.f32(item.key)?
+            assert x.len() == item.size
+            assert exact(x, raw, at)
+            at += x.len() * 4
+        }
+        assert at == raw.len()
+        assert (try ts.f32("absent")) is .Err(.MissingTensor(_))
+        assert (try ts.shape("absent")) is .Err(.MissingTensor(_))
+        let bart = Tensors.open("${model_dir()}/g2p/g2p_bart_en_us/model.safetensors")?
+        assert bart.len() == 50 && bart.f32("final_logits_bias")?.len() == 63
+        assert Tensors.open("$dir/unordered")?.len() == 2
+        let bad = std.sys.Fs.list("$dir/bad")?
+        assert bad.len() >= 21
+        for entry in bad {
+            assert (try Tensors.open("$dir/bad/${entry.name}")) is .Err(.Invalid(_))
+        }
+    }
+}

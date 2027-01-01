@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "tears in eyes and tears in paper, live broadcasts and residences" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "a tear in her eye") == "ɐ tˈɪɹ ɪn hɜɹ ˈI"
+        assert spoken(lex, "a tear in the paper") == "ɐ tˈɛɹ ɪn ðə pˈApəɹ"
+        assert spoken(lex, "live on TV") == "lˈIv ˌɔn tˌivˈi"
+        assert spoken(lex, "They live here.") == "ðˌA lˈɪv hˈɪɹ."
+    }
+}
+
+test "a prepositional phrase does not turn a coordinated past verb into an infinitive" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "After dinner the children went up to their rooms and read for a while.").contains("ænd ɹˈɛd")
+        assert spoken(lex, "He found an old newspaper and read the first page.").contains("ænd ɹˈɛd")
+    }
+}
+
+test "that can start a new subject or join two reported clauses" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "Others use water that is too hot, and that burns the coffee.").contains("ænd ðˈæt bˈɜɹnz")
+        assert spoken(lex, "I said that I was tired and that I wanted to go home.").contains("ænd ðæt ˌI")
+        assert spoken(lex, "He thinks that she is ready and that the time is right.").contains("ænd ðæt ðə")
+        assert spoken(lex, "She hopes that traffic will ease and that prices will fall.").contains("ænd ðæt pɹˈIsᵻz")
+    }
+}

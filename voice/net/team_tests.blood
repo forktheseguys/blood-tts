@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "parallel rows touch each output once including short final jobs" {
+    provide { std.tasks.PoolTasks } {
+        for threads in [1u64, 2, 4, 8] {
+            let v = Vec.filled<f32>(17 * 7, 0.0)
+            let n = 7 * chunk_rows(17, threads)
+            parallel_rows(mut v, n) { job, mut dst =>
+                for i in 0..dst.len() { dst[i] += (job * n + i + 1).to_f32() }
+            }
+            for i in 0..v.len() { assert v[i] == (i + 1).to_f32() }
+        }
+    }
+}

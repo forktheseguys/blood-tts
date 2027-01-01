@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace app.speak
+
+// From the workspace: see docs/STREAM.md. Redirect stdout to a PCM file.
+pub fn main() fails { std.sys.IoError, voice.ModelError } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        if std.sys.Stdio.is_tty(1) {
+            std.sys.Stdio.eprintln("Redirect standard output to a raw PCM file.")
+            return
+        }
+        let folder = std.sys.Env.var_non_empty("BLOOD_TTS_MODEL") ?? "models/kitten"
+        let model = voice.Speech.open(folder, 8)?
+        let speaker = voice.Voices.open("$folder/config.json")?.lookup("Eleanor")?
+        let session = voice.Session.new(8)
+        defer session.close()
+        session.start(speaker.key, 1.0)?
+        for piece in ["Hel", "lo there."] { session.feed(piece) }
+        session.finish()
+        while true {
+            let pcm = session.pull(model)?
+            if pcm.is_empty() { break }
+            std.sys.Stdio.write_out_no_sigpipe(pcm.view_of())?
+        }
+        // Reuse both model and session. A different thread can do the cancel.
+        session.start(speaker.key, 1.2)?
+        session.feed("Never spoken.")
+        scope {
+            let stop = fork { session.cancel() }
+            std.tasks.Task.join_ok(move stop)
+        }
+        assert session.pull(model)?.is_empty()
+    }
+}

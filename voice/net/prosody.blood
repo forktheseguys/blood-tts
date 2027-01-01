@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn repeat_tokens(x: [f32], width: u64, durations: [u64], frames: u64,
+    stop: voice.Stop) -> Vec<f32> fails { voice.ModelError } {
+    let y = Vec.filled<f32>(frames * width, 0.0)
+    let at: u64 = 0
+    for i in 0..durations.len() {
+        let row = x[i * width..(i + 1) * width]
+        for j in 0..durations[i] {
+            if j % 32 == 0 { stop.check()? }
+            at += std.slice.copy_from(mut y[at..], row)
+        }
+    }
+    y
+}
+
+priv fn sound_curve(layer: Curve, x: [f32], p: [f32], threads: u64, stop: voice.Stop)
+    -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let a = residual(layer.first, x, p, threads, stop)?
+    let b = residual(layer.up, a, p, threads, stop)?
+    let c = residual(layer.last, b, p, threads, stop)?
+    layer.proj.linear(c, threads, stop)
+}
+
+priv fn curves(w: SoundSide, plan: voice.Plan, frames: u64, p: [f32], threads: u64, stop: voice.Stop)
+    -> (Vec<f32>, Vec<f32>) needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let x = repeat_tokens(plan.prosody, 384, plan.durations, frames, stop)?
+    let both = bidirectional(w.shared, x, threads, stop)
+    stop.check()?
+    (sound_curve(w.pitch, both, p, threads, stop)?, sound_curve(w.energy, both, p, threads, stop)?)
+}

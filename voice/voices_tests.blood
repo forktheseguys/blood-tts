@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice
+
+test "English names, keys and descriptions resolve without case" {
+    provide { std.sys.Host } {
+        let voices = Voices.open("${model_dir()}/config.json")?
+        assert voices.items.len() == 10
+        assert voices.lookup("")?.name == "Eleanor"
+        assert voices.lookup("iRiS")?.key == "iris"
+        assert voices.lookup("HUSHED MUSEUM GUIDE (Female)")?.key == "iris"
+        for v in voices.items {
+            assert voices.lookup(v.name)?.key == v.key
+            assert voices.lookup(v.key)?.name == v.name
+            assert voices.lookup(v.description)?.name == v.name
+        }
+        assert (try voices.lookup("not-a-voice")) is .Err(.UnknownVoice(_))
+        assert (try Voices.open("${model_dir()}/vocab.json")).is_err()
+    }
+}

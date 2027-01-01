@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv fn samples(n: u64, seed: u64) -> Vec<f32> {
+    let rng = std.rand.seeded(seed)
+    let v: Vec<f32> = []
+    for _ in 0..n { v.push(rng.unit_f32() - 0.5) }
+    v
+}
+
+priv fn identical(x: [f32], y: [f32]) -> bool {
+    if x.len() != y.len() { return false }
+    for i in 0..x.len() {
+        if x[i].to_bits() != y[i].to_bits() { return false }
+    }
+    true
+}
+
+priv fn close(x: f32, y: f64) -> bool {
+    (x.to_f64() - y).abs() <= 0.000001 * std.num.max(1.0, y.abs())
+}

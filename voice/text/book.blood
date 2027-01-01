@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+/// The index stays in the file buffer. Only the matching page is expanded.
+pub struct Lexicon { priv file: Vec<u8>, priv model: Vec<u8>, priv alphabet: Vec<str> }
+
+pub fn Lexicon.open(path: str) -> Lexicon needs { std.sys.Fs } fails { voice.ModelError } {
+    let file = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => fail .Read(path.clone()) }
+    // Pin the compiler output, including every offset, prefix length and code.
+    if file.len() > 2000000 || std.enc.hex_32(std.crypto.sha256(file)) != "77bd793690300c7c0bf130d7d543b2105995ab4e68380739e05016056db68fa7" {
+        fail .Invalid("damaged or incompatible english.lex")
+    }
+    let alphabet: Vec<str> = []
+    for c: u32 in "AIOTWYbdfhijklmnpstuvwzæðŋɑɔəɛɜɡɪɹʃʊʌʒʤʧˈˌθᵊᵻ".chars() {
+        alphabet.push(std.text.from_scalar(c))
+    }
+    // The compressed tagger follows the last indexed page.
+    let pages = std.bytes.load_u32_le(file, 0).to_u64()
+    let start = lex_offset(file, pages)
+    let .Ok(model) = try std.compress.deflate.inflate_raw(file[start..], 250000) else {
+        fail .Invalid("damaged tagger")
+    }
+    if model.len() != 212992 { fail .Invalid("incompatible tagger") }
+    Lexicon { file, model, alphabet }
+}
+
+priv fn lex_offset(data: [u8], i: u64) -> u64 {
+    std.bytes.load_u32_le(data, 4 + 4 * i).to_u64()
+}
+
+// Codes 1..9 introduce an alternate pronunciation (tools/lexicon.py TAGS).
+priv fn decode_entry(lex: Lexicon, value: [u8], tag: u8) -> str {
+    let out = ""
+    let current: u8 = 0
+    for code in value {
+        if code < 10 {
+            current = code
+            if current == tag { out = "" }
+        } else if current == 0 || current == tag {
+            out.push(lex.alphabet[code.to_u64() - 10])
+        }
+    }
+    out
+}
+
+priv fn lookup(lex: Lexicon, word: str, tag: u8, cmu: bool) -> str {
+    let data = lex.file.view_of()
+    let lo: u64 = 0
+    let hi = std.bytes.load_u32_le(data, 0).to_u64()
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2
+        let p = lex_offset(data, mid)
+        let first = data[p + 1..p + 1 + data[p].to_u64()]
+        if std.bytes.cmp(first, word) is .Greater { hi = mid } else { lo = mid }
+    }
+    let start = lex_offset(data, lo)
+    let page = data[start + 1 + data[start].to_u64()..lex_offset(data, hi)]
+    let .Ok(raw) = try std.compress.deflate.inflate_raw(page, 65536) else { return "" }
+    let bytes = raw.view_of()
+    let key = std.bytes.Bytes.new()
+    let value = std.bytes.Bytes.new()
+    let p: u64 = 0
+    while p < bytes.len() {
+        // Both columns share a prefix with the preceding row. The key's
+        // high bit distinguishes the CMU supplement from misaki.
+        let k = bytes[p]
+        let split = p + 4 + bytes[p + 1].to_u64()
+        let end = split + bytes[p + 3].to_u64()
+        key.truncate((k & 127).to_u64())
+        key.push_bytes(bytes[p + 4..split])
+        value.truncate(bytes[p + 2].to_u64())
+        value.push_bytes(bytes[split..end])
+        if std.bytes.eq(key.view_of(), word) {
+            if k >= 128 && !cmu { return "" }
+            return decode_entry(lex, value.view_of(), tag)
+        }
+        p = end
+    }
+    ""
+}

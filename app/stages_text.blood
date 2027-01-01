@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace app.stages_text
+
+@derive(std.Json)
+priv struct Request {
+    ids: Vec<u64>
+    style: Vec<f32>
+    speed: f32
+}
+
+// Standalone fixture probe. One model load for the whole batch; emit the
+// raw f32 bits so a single rounding difference between workers is visible.
+pub fn main() fails { std.sys.IoError, std.json.Bad, voice.ModelError } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() < 2 { fail .Invalid("expected a mode and weights") }
+        let t = voice.Tensors.open(args[1])?
+        if args[0] == "words" {
+            let letters = voice.net.Letters.new(t)?
+            for i in 2..args.len() { std.sys.Stdio.write_out("${letters.guess(args[i])}\n")? }
+            return
+        }
+        if args[0] != "plans" || args.len() != 4 { fail .Invalid("expected plans, weights, threads and directory") }
+        let threads = std.json.decode<u64>(args[2])?
+        let dir = args[3]
+        let model = voice.net.TextSide.new(t, threads)?
+        let rows = std.json.decode_bytes<Vec<Request>>(std.sys.Fs.read("$dir/inputs")?)?
+        for i in 0..rows.len() {
+            let row = rows[i]
+            let stages = model.stages(row.ids, row.style, row.speed, threads)?
+            let bytes: Vec<u8> = []
+            for x in stages.albert { bytes.push_u32_le(x.to_bits()) }
+            for x in stages.plan.text { bytes.push_u32_le(x.to_bits()) }
+            for x in stages.plan.prosody { bytes.push_u32_le(x.to_bits()) }
+            for x in stages.plan.durations { bytes.push_u32_le(x.to_f32().to_bits()) }
+            std.sys.Fs.write_atomic("$dir/rows$i", bytes)?
+        }
+    }
+}

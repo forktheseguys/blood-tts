@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv struct LexPart { word: str, key: str, space: bool }
+
+priv fn latin_letter(c: u32) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+    (c >= 192 && c <= 591 && c != 215 && c != 247) || (c >= 7680 && c <= 7935)
+}
+
+priv fn lex_parts(lex: Lexicon, text: str) -> Vec<LexPart> {
+    let parts: Vec<LexPart> = []
+    let spaced = false
+    let quoted = false
+    let single = false
+    let at: u64 = 0
+    while at < text.len() {
+        let first = at
+        let c = std.text.scalar_at(text, at)
+        at += std.text.scalar_len(text.byte(at))
+        let apostrophe = c == 39 || c == 8217
+        if latin_letter(c) || (apostrophe && at < text.len() && latin_letter(std.text.scalar_at(text, at))) {
+            let after_first = at
+            let end = at
+            while at < text.len() {
+                let ch = std.text.scalar_at(text, at)
+                let letter = latin_letter(ch) || (ch >= 768 && ch <= 879)
+                if !letter && ch != 39 && ch != 8217 && ch != 45 { break }
+                at += std.text.scalar_len(text.byte(at))
+                if letter { end = at }
+            }
+            let word = text[first..end].clone()
+            let key = std.text.lower(word).replace("’", "'")
+            // An apostrophe at a word boundary is a quote unless it
+            // belongs to a listed elision such as 'em, 'cause or 'n'.
+            let trailing = end < at && lex_member(text[end..at], " ' ’ ")
+            if apostrophe && trailing && key == "'n" {
+                word = "'n'"
+                key = "'n'"
+            } else if trailing && !single && key.ends_with("s") {
+                // Keep the plural possessive for the tagger only, not the sound.
+                key.push("'")
+            } else if apostrophe && lookup(lex, key, 0, false).is_empty() {
+                single = true
+                parts.push(LexPart { word: "“", key: "", space: spaced })
+                spaced = false
+                word = text[after_first..end].clone()
+                key = std.text.lower(word).replace("’", "'")
+            }
+            parts.push(LexPart { word, key, space: spaced })
+            spaced = false
+            if single && trailing {
+                parts.push(LexPart { word: "”", key: "", space: false })
+                single = false
+            }
+        } else {
+            let mark = text[first..at].clone()
+            if apostrophe && single {
+                mark = "”"
+                single = false
+            } else if mark == "\"" {
+                mark = if quoted { "”" } else { "“" }
+                quoted = !quoted
+            }
+            if ",.!?;:—…“”()".contains(mark) {
+                parts.push(LexPart { word: mark, key: "", space: spaced })
+                spaced = false
+            } else { spaced = true }
+        }
+    }
+    parts
+}
+
+/// D4 input: normalized English. Lookup and guessing are left to right;
+/// reductions use the following *sound*, not the next letter.
+pub fn Lexicon.phonemes(lex: Lexicon, text: str, guess: str -> str,
+    stop: voice.Stop = voice.Stop.new()) -> str {
+    let parts = lex_parts(lex, text)
+    let emphatic = emphatic_sentence(text, parts)
+    let sounds: Vec<str> = []
+    let n = parts.len()
+    for i in 0..n {
+        if stop.requested() { return "" }
+        let part = parts[i]
+        if part.key.is_empty() {
+            sounds.push(part.word.clone())
+            continue
+        }
+        let tag = reading_tag(lex.model, parts, i)
+        if emphatic && lex_member(part.word, " WHO LED SAT DOE IT US AM ") {
+            sounds.push(stress(lookup(lex, part.key, tag, false), true))
+        }
+        else if tag == 10 { sounds.push(folded_lookup(lex, "lead")) }
+        else if tag == 11 { sounds.push("ˈɪn") }
+        else { sounds.push(compound(lex, part.word, tag, guess)) }
+    }
+    let j = n
+    let following = n
+    while j > 0 {
+        if stop.requested() { return "" }
+        j -= 1
+        let part = parts[j]
+        if part.key.is_empty() {
+            if !"“”()".contains(part.word) { following = n }
+            continue
+        }
+        let next = if following < n { sounds[following].clone() } else { "" }
+        following = j
+        if part.word == "AM" && !emphatic { continue }
+        // In normalized text a medial capital A names the letter (room A,
+        // vitamin A); a sentence-initial A ordinarily starts a noun phrase.
+        if part.key == "a" && (next.is_empty() || (!emphatic && part.word == "A" && j > 0 && !parts[j - 1].key.is_empty())) {
+            sounds[j] = "ˈA"
+            continue
+        }
+        if part.key == "in" && next.is_empty() {
+            sounds[j] = "ˈɪn"
+            continue
+        }
+        let weak = weak_form(part.key, next)
+        if !weak.is_empty() { sounds[j] = move weak }
+    }
+    let out = ""
+    for i in 0..n {
+        if stop.requested() { return "" }
+        if sounds[i].is_empty() { continue }
+        if parts[i].space && !out.is_empty() { out.push(" ") }
+        out.push(sounds[i])
+    }
+    out
+}

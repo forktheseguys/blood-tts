@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+// Only fold the lookup key. Never send a truncated or transliterated
+// spelling to the caller's guesser. Combining marks are not word breaks.
+priv fn latin_key(word: str) -> str {
+    let out = ""
+    for c: u32 in word.chars() {
+        if c >= 768 && c <= 879 { continue }
+        let s = std.text.from_scalar(c)
+        if c < 128 { out.push(s) }
+        else if "àáâãäåāăąǎạảấầẩẫậắằẳẵặ".contains(s) { out.push("a") }
+        else if "çćĉċč".contains(s) { out.push("c") }
+        else if "ðđď".contains(s) { out.push("d") }
+        else if "èéêëēĕėęěẹẻẽếềểễệ".contains(s) { out.push("e") }
+        else if "ĝğġģ".contains(s) { out.push("g") }
+        else if "ìíîïĩīĭįıỉị".contains(s) { out.push("i") }
+        else if "łĺļľ".contains(s) { out.push("l") }
+        else if "ñńņň".contains(s) { out.push("n") }
+        else if "òóôõöøōŏőơọỏốồổỗộớờởỡợ".contains(s) { out.push("o") }
+        else if "ŕŗř".contains(s) { out.push("r") }
+        else if "śŝşšș".contains(s) { out.push("s") }
+        else if "ţťț".contains(s) { out.push("t") }
+        else if "ùúûüũūŭůűųưụủứừửữự".contains(s) { out.push("u") }
+        else if "ýÿŷỳỵỷỹ".contains(s) { out.push("y") }
+        else if "źżž".contains(s) { out.push("z") }
+        else if s == "œ" { out.push("oe") }
+        else if s == "æ" { out.push("ae") }
+        else if s == "ß" { out.push("ss") }
+        else { out.push(s) }
+    }
+    out
+}
+
+priv fn folded_lookup(lex: Lexicon, key: str) -> str {
+    let alternate = lookup(lex, "~$key", 0, true)
+    if !alternate.is_empty() { return alternate }
+    let exact = lookup(lex, key, 0, true)
+    // The compiler elides identical supplemental plurals. Fold only
+    // Latin keys before using the ASCII-only form rules.
+    if exact.is_empty() && key.ends_with("s") && std.text.is_ascii(key) {
+        return inflected(lex, key)
+    }
+    exact
+}
+
+priv fn known_word(lex: Lexicon, word: str, tag: u8) -> str {
+    if capital_letters(word) {
+        if word == "I" { return "ˌI" }
+        return capitals(lex, word, tag)
+    }
+    let lower = std.text.lower(word)
+    if !std.text.is_ascii(word) {
+        let key = latin_key(lower)
+        let folded = folded_lookup(lex, key)
+        if folded.is_empty() && key.ends_with("'s") && key.len() > 2 {
+            return add_s(folded_lookup(lex, key[..key.len() - 2]))
+        }
+        return folded
+    }
+    // A lower-case suffix belongs to the initialism even if a different
+    // word happens to have the same folded spelling (APIs, WHO's).
+    if word.ends_with("s") && word.len() > 2 {
+        let size = if word.ends_with("'s") { 2 } else { 1 }
+        let stem = word[..word.len() - size]
+        if stem.len() >= 2 && capital_letters(stem) { return add_s(capitals(lex, stem, 0)) }
+    }
+    if lower == "there'll" { return "ðˌɛɹəl" }
+    if lower == "that's" { return "ðˈæts" }
+    if word != lower {
+        let proper = lookup(lex, word, tag, false)
+        if !proper.is_empty() { return proper }
+    }
+    let found = lookup(lex, lower, tag, false)
+    if !found.is_empty() {
+        if word != lower && lower != "in" { return stress(found, false) }
+        return found
+    }
+    if lower.ends_with("'s") && word.len() > 2 {
+        let root = word[..word.len() - 2].clone()
+        if capital_letters(root) { return add_s(capitals(lex, root, 0)) }
+        let proper = lookup(lex, root, 0, false)
+        if !proper.is_empty() { return add_s(proper) }
+        let common = lookup(lex, std.text.lower(root), 0, false)
+        if !common.is_empty() { return add_s(common) }
+        let whole = lookup(lex, lower, 0, true)
+        if !whole.is_empty() { return whole }
+        return add_s(lookup(lex, std.text.lower(root), 0, true))
+    }
+    let formed = inflected(lex, lower)
+    if !formed.is_empty() { return formed }
+    lookup(lex, lower, tag, true)
+}
+
+priv fn lex_guess(word: str, guess: str -> str) -> str {
+    let phones = guess(word)
+    let out = ""
+    let vocab = ";:,.!?—…\"()“” ̃ʣʥʦʨᵝꭧAIOQSTWYᵊabcdefhijklmnopqrstuvwxyzɑɐɒæβɔɕçɖðʤəɚɛɜɟɡɥɨɪʝɯɰŋɳɲɴøɸθœɹɾɻʁɽʂʃʈʧʊʋʌɣɤχʎʒʔˈˌːʰʲ↓→↗↘ᵻʕħˤʑʏ"
+    for c: u32 in phones.chars() {
+        let s = std.text.from_scalar(c)
+        if vocab.contains(s) { out.push(s) }
+    }
+    out
+}
+
+priv fn single_word(lex: Lexicon, word: str, tag: u8, guess: str -> str) -> str {
+    let spelling = word.replace("’", "'")
+    let result = known_word(lex, spelling, tag)
+    if result.is_empty() { return lex_guess(word, guess) }
+    result
+}
+
+priv fn compound(lex: Lexicon, word: str, tag: u8, guess: str -> str) -> str {
+    if !word.contains("-") { return single_word(lex, word, tag, guess) }
+    // Case carries stress in listed compounds such as T-shirt and U-turn.
+    let known = lookup(lex, word, tag, false)
+    if !known.is_empty() { return known }
+    let lower = std.text.lower(word)
+    if lower != word {
+        let common = lookup(lex, lower, tag, false)
+        if !common.is_empty() { return common }
+    }
+    if word.ends_with("s") && word.len() > 1 {
+        let singular = lookup(lex, word[..word.len() - 1], 0, false)
+        if !singular.is_empty() { return add_s(singular) }
+    }
+    let parts = word.split("-")
+    // Letter compounds take main stress on the letter. Prefer the whole
+    // CMU reading, then speak the letter even if its lower-case key is absent.
+    if parts.len() == 2 && parts[0].len() == 1 && alphabetic(parts[0]) {
+        let listed = lookup(lex, lower, tag, true)
+        if !listed.is_empty() { return listed }
+        let initial = spell_letters(std.text.ascii_upper_str(parts[0]))
+        let tail = single_word(lex, parts[1], 0, guess).replace("ˈ", "ˌ")
+        return "$initial$tail"
+    }
+    let sounds: Vec<str> = []
+    for part in parts {
+        if part.is_empty() { sounds.push("") }
+        else if part == "re" && sounds.is_empty() { sounds.push("ɹˌi") }
+        else { sounds.push(single_word(lex, part, 0, guess)) }
+    }
+    // Resolve pairs of adjacent primary stresses, left to right. Function
+    // words (as in state-of-the-art) separate the stressed components.
+    let i: u64 = 0
+    while i + 1 < sounds.len() {
+        if sounds[i].contains("ˈ") && sounds[i + 1].contains("ˈ") {
+            // Preserve a listed pair within a longer compound (twenty-one-year-old).
+            if parts.len() > 2 {
+                let pair = std.text.lower("${parts[i]}-${parts[i + 1]}")
+                let listed = lookup(lex, pair, 0, false)
+                if !listed.is_empty() {
+                    sounds[i] = move listed
+                    sounds[i + 1] = ""
+                    i += 2
+                    continue
+                }
+            }
+            let short = if sound_length(sounds[i]) <= sound_length(sounds[i + 1]) { i } else { i + 1 }
+            sounds[short] = sounds[short].replace("ˈ", "ˌ")
+            i += 2
+        } else { i += 1 }
+    }
+    let result = ""
+    for j in 0..sounds.len() {
+        let following = if j + 1 < sounds.len() { sounds[j + 1].clone() } else { "" }
+        let weak = weak_form(std.text.lower(parts[j]), following)
+        if !weak.is_empty() { result.push(weak) }
+        else { result.push(sounds[j]) }
+    }
+    result
+}

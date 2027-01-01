@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+priv fn allowed(s: str) -> bool {
+    for c: u32 in s.chars() {
+        if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') { continue }
+        if !" '-,.!?;:—…\"()".contains(std.text.from_scalar(c)) { return false }
+    }
+    true
+}
+
+test "normalize: spoken words and sentence count for every row" {
+    provide { std.sys.Host } {
+        let rows = std.sys.Fs.read_text("tests/readings.tsv")?.lines()
+        assert rows.len() >= 200
+        let wrong: u64 = 0
+        for row in rows {
+            let fields = row.split("\t")
+            assert fields.len() == 3
+            let s = fields[0]
+            let actual = normalize(s)
+            let n = sentences(s).len()
+            if fields[1] != actual || std.num.parse_u64(fields[2])? != n {
+                std.sys.Stdio.eprintln("$row => [$actual] ($n)")
+                wrong += 1
+            }
+            assert allowed(actual)
+        }
+        assert wrong == 0
+        std.sys.Stdio.eprintln("Verified ${rows.len()} readings and sentence counts.")
+    }
+}
+
+test "normalize: no control, markup, non-English or unexpanded numeric symbols leak" {
+    let input = "hello\t123 ☃\n[Русский] 🧬 `hi`! 10^3 ** — ; : \"word\"…"
+    let spoken = normalize(input)
+    assert spoken.contains("hello one hundred twenty-three")
+    assert allowed(spoken)
+    let ascii = ""
+    for n in 0..256 { ascii.push(std.text.from_scalar(n.to_u32())) }
+    assert allowed(normalize(ascii))
+    assert normalize("\t\n\r👋🏽") == ""
+    assert normalize("No end \"what?!") == "No end \"what?!"
+}
+
+test "normalize: long runs and crowded punctuation make progress" {
+    provide { std.sys.Host } {
+        let word = ""
+        let digits = ""
+        let noisy = ""
+        for _ in 0..10000 {
+            word.push("x")
+            digits.push("8")
+            noisy.push("A. 1 ?! b ")
+        }
+        assert normalize(word) == word
+        assert normalize(digits).len() == 59999
+        assert noisy.len() == 100000
+        let timer = std.time.Timer.start()
+        let result = normalize(noisy)
+        let ms = timer.elapsed_ms()
+        assert result.starts_with("A one?! b")
+        assert result.ends_with("A one?! b")
+        assert allowed(result)
+        let verdict = if ms <= 2000 { "within target" } else { "not judged (wall clock)" }
+        std.sys.Stdio.eprintln("100000 characters: $ms ms, $verdict")
+    }
+}
+
+test "normalize: unbroken stream, malformed syntax and unbounded numbers" {
+    provide { std.sys.Host } {
+        let stream = Sentences.new()
+        let timer = std.time.Timer.start()
+        for _ in 0..100000 { assert stream.feed("x").is_empty() }
+        let batch = stream.finish()
+        let ms = timer.elapsed_ms()
+        assert batch.len() == 1
+        assert batch[0].words.len() == 100000
+        std.sys.Stdio.eprintln("100000 single-character feeds, no whitespace: $ms ms")
+        let digits = ""
+        for _ in 0..10000 { digits.push("0123456789") }
+        let reading = normalize(digits)
+        assert reading.len() == 499999
+        assert reading.starts_with("zero one two three four five six seven eight nine")
+        assert reading.ends_with("eight nine")
+        let fragments: Vec<str> = ["1/0", "2025-13-98", "25:71", "0..1)", "1,2,", "-.", "\"...", "?!", "((", "@.", "http://", "£.", "’", "中", "\r\n"]
+        for a in fragments {
+            for b in fragments {
+                let text = "left $a$b right"
+                assert allowed(normalize(text))
+                assert partition(text, 0, true) == partition(text, 0, false)
+            }
+        }
+    }
+}

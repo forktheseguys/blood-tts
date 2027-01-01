@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+priv struct Albert {
+    priv tokens: Vec<f32>
+    priv positions: Vec<f32>
+    priv types: Vec<f32>
+    priv norm: TextNorm
+    priv mapping: Filter
+    priv attention: Attention
+    priv ffn: FeedForward
+}
+
+priv fn dense(t: voice.Tensors, key: str, inputs: u64, outputs: u64, threads: u64)
+    -> Filter needs { std.tasks.Tasks } fails { voice.ModelError } {
+    prepare(text_weight(t, "$key.weight", [outputs, inputs])?,
+        text_weight(t, "$key.bias", [outputs])?, inputs, 1, threads)
+}
+
+priv fn load_albert(t: voice.Tensors, threads: u64) -> Albert needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let block = "bert.encoder.albert_layer_groups.0.albert_layers.0"
+    let eps: f32 = 0.000000000001
+    Albert {
+        tokens: text_weight(t, "bert.embeddings.word_embeddings.weight", [178, 128])?.to_vec()
+        positions: text_weight(t, "bert.embeddings.position_embeddings.weight", [512, 128])?.to_vec()
+        types: text_weight(t, "bert.embeddings.token_type_embeddings.weight", [2, 128])?.to_vec()
+        norm: text_norm(t, "bert.embeddings.LayerNorm", 128, eps)?
+        mapping: dense(t, "bert.encoder.embedding_hidden_mapping_in", 128, 768, threads)?
+        attention: Attention {
+            query: dense(t, "$block.attention.query", 768, 768, threads)?
+            key: dense(t, "$block.attention.key", 768, 768, threads)?
+            value: dense(t, "$block.attention.value", 768, 768, threads)?
+            out: dense(t, "$block.attention.dense", 768, 768, threads)?
+            norm: text_norm(t, "$block.attention.LayerNorm", 768, eps)?
+            head: 64
+        }
+        ffn: FeedForward {
+            up: dense(t, "$block.ffn", 768, 2048, threads)?
+            down: dense(t, "$block.ffn_output", 2048, 768, threads)?
+            norm: text_norm(t, "$block.full_layer_layer_norm", 768, eps)?
+            gelu_new: true
+        }
+    }
+}
+
+priv fn encode_albert(a: Albert, ids: [u64], threads: u64,
+    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    let e = Vec.with_capacity<f32>(ids.len() * 128)
+    for t in 0..ids.len() {
+        for c in 0..128 {
+            e.push(a.tokens[ids[t] * 128 + c] + a.types[c] + a.positions[t * 128 + c])
+        }
+    }
+    let x = a.mapping.linear(normalize_text(a.norm, e, threads, stop), threads, stop)
+    for _ in 0..12 {
+        if stop.requested() { break }
+        let h = self_attention(a.attention, x, threads, stop)
+        if stop.requested() { break }
+        x = feed_forward(a.ffn, h, threads, stop)
+    }
+    x
+}

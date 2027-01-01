@@ -1,0 +1,990 @@
+It cost $5.99.	It cost five dollars and ninety-nine cents.	1
+$24.5B	twenty-four point five billion dollars	1
+€20	twenty euros	1
+£3.50	three pounds fifty	1
+at 3:45pm on 2026-10-13	at three forty-five PM on October thirteenth, twenty twenty-six	1
+10:00	ten o'clock	1
+07:05	seven oh five	1
+9am	nine AM	1
+7/4/2026	July fourth, twenty twenty-six	1
+the 1990s	the nineteen nineties	1
+in 1905	in nineteen oh five	1
+1,234 books	one thousand two hundred thirty-four books	1
+5km	five kilometers	1
+1 km	one kilometer	1
+-3°C	minus three degrees Celsius	1
+50%	fifty percent	1
+3/4 cup	three quarters cup	1
+2nd	second	1
+10-15	ten to fifteen	1
+Dr. Smith lives on St. Paul St.	Doctor Smith lives on Saint Paul Street.	1
+J. R. R. Tolkien wrote it. I read it.	J R R Tolkien wrote it. I read it.	2
+The U.S. economy grew.	The US economy grew.	1
+Henry VIII	Henry the eighth	1
+World War II	World War Two	1
+Chapter IV	Chapter four	1
+Call (555) 123-4567.	Call five five five, one two three, four five six seven.	1
+v2.0.1	version two point zero point one	1
+Q3 2025	Q three twenty twenty-five	1
+e.g. apples	for example, apples	1
+etc.	et cetera	1
+https://example.com/a?b=1	example dot com	1
+a@b.com	a at b dot com	1
+Hi 👋🏽 there	Hi there	1
+👋		0
+		0
+   		0
+Dr. Smith	Doctor Smith	1
+J. R. R. Tolkien	J R R Tolkien	1
+The U.S. economy	The US economy	1
+at 5 p.m. on Monday	at five PM on Monday	1
+I read it. He did not.	I read it. He did not.	2
+0	zero	1
+1	one	1
+12	twelve	1
+15	fifteen	1
+16	sixteen	1
+18	eighteen	1
+21	twenty-one	1
+39	thirty-nine	1
+40	forty	1
+58	fifty-eight	1
+60	sixty	1
+77	seventy-seven	1
+86	eighty-six	1
+91	ninety-one	1
+100	one hundred	1
+101	one hundred one	1
+365	three hundred sixty-five	1
+999	nine hundred ninety-nine	1
+1000	one thousand	1
+1,001	one thousand one	1
+1,100	one thousand one hundred	1
+200,000	two hundred thousand	1
+1000001	one million one	1
+12,345,678	twelve million three hundred forty-five thousand six hundred seventy-eight	1
+1,000,000,000	one billion	1
+1000000000000	one trillion	1
+1000000000000000	one quadrillion	1
+999999999999999	nine hundred ninety-nine trillion nine hundred ninety-nine billion nine hundred ninety-nine million nine hundred ninety-nine thousand nine hundred ninety-nine	1
+12345678901234567	one two three four five six seven eight nine zero one two three four five six seven	1
+00000000000000000001	zero zero zero zero zero zero zero zero zero zero zero zero zero zero zero zero zero zero zero one	1
+-42	minus forty-two	1
+−2.50	minus two point five zero	1
+3.1415	three point one four one five	1
+0.03	zero point zero three	1
+.5	zero point five	1
+1,234.50	one thousand two hundred thirty-four point five zero	1
+5, 6, 7.	five, six, seven.	1
+42!	forty-two!	1
+1100	eleven hundred	1
+1492	fourteen ninety-two	1
+1776	seventeen seventy-six	1
+1900	nineteen hundred	1
+1999	nineteen ninety-nine	1
+2000	two thousand	1
+2008	two thousand eight	1
+2010	twenty ten	1
+2024	twenty twenty-four	1
+2099	twenty ninety-nine	1
+2100	two thousand one hundred	1
+1980s	nineteen eighties	1
+2020s	twenty twenties	1
+2000s	two thousands	1
+1960-1970	nineteen sixty to nineteen seventy	1
+1990–1995	nineteen ninety to nineteen ninety-five	1
+2024-02-29	February twenty-ninth, twenty twenty-four	1
+2020-1-1	January first, twenty twenty	1
+12/31/99	December thirty-first, nineteen ninety-nine	1
+1/2/03	January second, two thousand three	1
+March 21, 2025	March twenty-first, twenty twenty-five	1
+Oct. 13, 2026	October thirteenth, twenty twenty-six	1
+June 3	June third	1
+April 1st, 2020	April first, twenty twenty	1
+Mon. at 8 AM	Monday at eight AM	1
+9 PM	nine PM	1
+11a.m.	eleven AM.	1
+3:45pm.	three forty-five PM.	1
+Meet at 3:00 p.m. See you there.	Meet at three PM. See you there.	2
+12:01 AM	twelve oh one AM	1
+14:30 yesterday	fourteen thirty yesterday	1
+00:00	twelve AM	1
+00:05	twelve oh five AM	1
+23:59	twenty-three fifty-nine	1
+1:00pm	one PM	1
+$1	one dollar	1
+$0.01	zero dollars and one cent	1
+$1.01	one dollar and one cent	1
+$3.5	three dollars and fifty cents	1
+$1,000.00	one thousand dollars	1
+$2K	two thousand dollars	1
+$1.2M	one point two million dollars	1
+$ 4 T	four trillion dollars	1
+-$30	minus thirty dollars	1
+€1	one euro	1
+€2.10	two euros and ten cents	1
+£1	one pound	1
+£20	twenty pounds	1
+¥300	three hundred yen	1
+1M	one million	1
+3.5B	three point five billion	1
+75 km	seventy-five kilometers	1
+2.5kg	two point five kilograms	1
+1 kg	one kilogram	1
+5 lb	five pounds	1
+9lbs	nine pounds	1
+1 oz	one ounce	1
+6ft	six feet	1
+1 ft	one foot	1
+12in	twelve inches	1
+1in	one inch	1
+4 mi	four miles	1
+1.5m	one point five meters	1
+9cm	nine centimeters	1
+1mm	one millimeter	1
+250ml	two hundred fifty milliliters	1
+3 L	three liters	1
+2hr	two hours	1
+1 min	one minute	1
+30mins	thirty minutes	1
+90 sec	ninety seconds	1
+50ms	fifty milliseconds	1
+8GB	eight gigabytes	1
+1 MB	one megabyte	1
+5 GHz	five gigahertz	1
+20 kHz	twenty kilohertz	1
+60 mph	sixty miles per hour	1
+10kph	ten kilometers per hour	1
+32°F	thirty-two degrees Fahrenheit	1
+1 °C	one degree Celsius	1
+-1.5 °F	minus one point five degrees Fahrenheit	1
+12.5%	twelve point five percent	1
+1/2	a half	1
+1/3	a third	1
+2/3	two thirds	1
+1/4	a quarter	1
+1/8	an eighth	1
+5/8	five eighths	1
+2/5	two fifths	1
+1st	first	1
+3rd	third	1
+4th	fourth	1
+5th	fifth	1
+8th	eighth	1
+9th	ninth	1
+11th	eleventh	1
+12th	twelfth	1
+13th	thirteenth	1
+20th	twentieth	1
+21st	twenty-first	1
+32nd	thirty-second	1
+103rd	one hundred third	1
+1000th	one thousandth	1
+3 - 7	three to seven	1
+20–30 km	twenty to thirty kilometers	1
+3—5	three to five	1
+555-0123	five five five, zero one two three	1
+555-123-4567	five five five, one two three, four five six seven	1
++1 (800) 555-0123	one, eight zero zero, five five five, zero one two three	1
+212.555.0198	two one two, five five five, zero one nine eight	1
+Call 555-0123 ext. 42.	Call five five five, zero one two three extension forty-two.	1
+2.0.1	two point zero point one	1
+v1.12.3	version one point twelve point three	1
+Version 3.4.10.	Version three point four point ten.	1
+Book III	Book three	1
+Part IX	Part nine	1
+Section VI	Section six	1
+Act XII	Act twelve	1
+Elizabeth II	Elizabeth the second	1
+World War I	World War One	1
+I saw it.	I saw it.	1
+NASA and the FBI	NASA and the FBI	1
+NASA's budget rose 12%.	NASA's budget rose twelve percent.	1
+Mr. and Mrs. Jones	Mister and Missus Jones	1
+Prof. Green	Professor Green	1
+Dr. A. Brown	Doctor A Brown	1
+Ms. Rose	Miss Rose	1
+St. Louis	Saint Louis	1
+Main St.	Main Street.	1
+No. 5	number five	1
+approx. 6	approximately six	1
+Fig. 1	figure one	1
+She lives in the U.K.	She lives in the UK.	1
+U.S.A. team	USA team	1
+i.e. fruit	that is, fruit	1
+cats vs. dogs	cats versus dogs	1
+A & B	A and B	1
+2 + 3 = 5	two plus three equals five	1
+5 × 4	five times four	1
+Visit https://example.com.	Visit example dot com.	1
+http://test.org/index.html	test dot org	1
+www.example.com	www dot example dot com	1
+Email me at alice.smith@example.org.	Email me at alice dot smith at example dot org.	1
+Hi,   there!	Hi, there!	1
+She's well-known.	She's well-known.	1
+“Don’t panic!”	"Don't panic!"	1
+Wait... What?!	Wait... What?!	2
+Really?! Yes!	Really?! Yes!	2
+Hello (world).	Hello (world).	1
+Open "quote	Open "quote	1
+Hi 世界 there	Hi there	1
+Hello👋world	Hello world	1
+💰❤️		0
+?!		0
+...		0
+She sat. He stood.	She sat. He stood.	2
+Look at the sun. It's bright!	Look at the sun. It's bright!	2
+See you Sat. at 8.	See you Saturday at eight.	1
+The Great War was World War I. It ended in 1918.	The Great War was World War One. It ended in nineteen eighteen.	2
+Read Chapter V. Then stop.	Read Chapter five. Then stop.	2
+Read Chapter X. Is it clear?	Read Chapter ten. Is it clear?	2
+He lives on St. Paul St. We visit often.	He lives on Saint Paul Street. We visit often.	2
+I live at 41 Main St. She lives next door.	I live at forty-one Main Street. She lives next door.	2
+Visit St. Louis in 2026.	Visit Saint Louis in twenty twenty-six.	1
+Open example.com/a?b=1.	Open example dot com.	1
+Do you use https://example.com?	Do you use example dot com?	1
+https://news.example.com/a/42?x=3, please.	news dot example dot com, please.	1
+Test alice+news@example.co.uk!	Test alice plus news at example dot co dot uk!	1
+It is -.5°C.	It is minus zero point five degrees Celsius.	1
+It is 3 in the morning.	It is three in the morning.	1
+The time was “5 p.m.”	The time was "five PM."	1
+$1,002.05	one thousand two dollars and five cents	1
+1000000000000001	one zero zero zero zero zero zero zero zero zero zero zero zero zero zero one	1
+1,000,000,000,000,000	one quadrillion	1
+555 012 9876	five five five, zero one two, nine eight seven six	1
+1-800-555-1212	one, eight zero zero, five five five, one two one two	1
+I work on Mon. and Tue.	I work on Monday and Tuesday.	1
+My café is open.	My cafe is open.	1
+Ｔｅｓｔ ４２	Test forty-two	1
+5 to 10 km	five to ten kilometers	1
+1.0 km	one point zero kilometer	1
+March 3, 2026. Friday at 8am.	March third, twenty twenty-six. Friday at eight AM.	2
+We paid $5.40. Then we left.	We paid five dollars and forty cents. Then we left.	2
+Try fruit, e.g., apples.	Try fruit, for example, apples.	1
+It's ready, i.e., finished.	It's ready, that is, finished.	1
+May 4 2026	May fourth, twenty twenty-six	1
+Aug. 21st 2025	August twenty-first, twenty twenty-five	1
+COVID-19 is a disease.	COVID-nineteen is a disease.	1
+The F-16 flew over.	The F-sixteen flew over.	1
+I-95 is closed.	I-ninety-five is closed.	1
+mid-1990s	mid-nineteen nineties	1
+top-10 list	top-ten list	1
+9am-5pm	nine AM to five PM	1
+10 a.m.–2 p.m. daily.	ten AM to two PM daily.	1
+The book I read was good.	The book I read was good.	1
+In part I agree.	In part I agree.	1
+The class I took was hard.	The class I took was hard.	1
+John I think you are right.	John I think you are right.	1
+$5 million was paid.	five million dollars was paid.	1
+$1.5 billion deal	one point five billion dollars deal	1
+£2 million	two million pounds	1
+€3 billion	three billion euros	1
+Gen. Lee and Capt. Kirk met.	General Lee and Captain Kirk met.	1
+Sen. Warren met Gov. Smith.	Senator Warren met Governor Smith.	1
+Lt. Col. Jones	Lieutenant Colonel Jones	1
+Sgt. Pepper	Sergeant Pepper	1
+Smith et al. (2020)	Smith et al (twenty twenty)	1
+Apt. 5	Apartment five	1
+1 in 5 people	one in five people	1
+9 in 10 doctors agree.	nine in ten doctors agree.	1
+There were 3 in 2020.	There were three in twenty twenty.	1
+5G network	five G network	1
+a $20 T-shirt	a twenty dollars T-shirt	1
+Seat 12B is mine.	Seat twelve B is mine.	1
+It was built in 200 B.C. by Romans.	It was built in two hundred BC by Romans.	1
+1 1/2 cups	one and a half cups	1
+2 3/4 miles	two and three quarters miles	1
+Add ½ cup of milk.	Add a half cup of milk.	1
+2½ cups	two and a half cups	1
+500-1000 words	five hundred to one thousand words	1
+We need 300-1000 people.	We need three hundred to one thousand people.	1
+So do I. He left.	So do I. He left.	1
+Take vitamin C. It helps.	Take vitamin C. It helps.	1
+He lives in the U.S. He likes it.	He lives in the US. He likes it.	1
+He ate a fig. It was sweet.	He ate a fig. It was sweet.	2
+Turn it to the max. Then stop.	Turn it to the max. Then stop.	2
+He has a Ph.D. in physics.	He has a PhD in physics.	1
+Oct 13, 2026	October thirteenth, twenty twenty-six	1
+Dec 25, 2020	December twenty-fifth, twenty twenty	1
+They march 5 miles a day.	They march five miles a day.	1
+60 km/h	sixty kilometers per hour	1
+5 m/s	five meters per second	1
+approx. 5 min. walk	approximately five minutes walk	1
+6 ft. tall	six feet tall	1
+Dvořák and Škoda	Dvorak and Skoda	1
+Erdoğan	Erdogan	1
+Łódź	Lodz	1
+Open 24/7.	Open twenty-four seven.	1
+£5.05	five pounds oh five	1
+£1.09	one pound oh nine	1
+$1 thousand	one thousand dollars	1
+$2.25 trillion	two point two five trillion dollars	1
+The deal was $7 Million.	The deal was seven million dollars.	1
+We spent $1m.	We spent one million dollars.	1
+Seat 4A and gate 12B.	Seat four A and gate twelve B.	1
+Call 500-1000 today.	Call five zero zero, one zero zero zero today.	1
+500 - 1000	five hundred to one thousand	1
+500-1000 kg	five hundred to one thousand kilograms	1
+5g of salt	five grams of salt	1
+5G and 4G	five G and four G	1
+1 km/h	one kilometer per hour	1
+3 ft/s	three feet per second	1
+6 in. wide	six inches wide	1
+We walked 10 ft. Then we stopped.	We walked ten feet. Then we stopped.	2
+Please wait 1 min.	Please wait one minute.	1
+1 in 10	one in ten	1
+We have 5 in stock.	We have five in stock.	1
+Meet at 8:15am–9:45am.	Meet at eight fifteen AM to nine forty-five AM.	1
+The temperature is -12°C.	The temperature is minus twelve degrees Celsius.	1
+A 5-10 km hike	A five to ten kilometers hike	1
+Read Chapter I.	Read Chapter one.	1
+Elizabeth I	Elizabeth the first	1
+World War I ended in 1918.	World War One ended in nineteen eighteen.	1
+The part I liked most.	The part I liked most.	1
+I. M. Pei	I M Pei	1
+The U.S. Army	The US Army	1
+See fig. 2.	See figure two.	1
+I ate a fig.	I ate a fig.	1
+Ph.D. students	PhD students	1
+The vote is on Sept 8.	The vote is on September eighth.	1
+¼ cup and ¾ cup	a quarter cup and three quarters cup	1
+1¼ miles	one and a quarter miles	1
+3 ⅓ hours	three and a third hours	1
+⅔ full	two thirds full	1
+2½ kg	two and a half kilograms	1
+2 1/2 ft.	two and a half feet.	1
+Čapek, Žižka and Łukasz	Capek, Zizka and Lukasz	1
+We work 24/7.	We work twenty-four seven.	1
+Read chapter I carefully.	Read chapter one carefully.	1
+John I'm sure you know.	John I'm sure you know.	1
+The book I bought.	The book I bought.	1
+My part I finished.	My part I finished.	1
+Elizabeth I ruled England.	Elizabeth the first ruled England.	1
+D. I. Smith	D I Smith	1
+I live in the U.S. My sister does too.	I live in the US. My sister does too.	1
+So do I. Let's go.	So do I. Let's go.	1
+Take vitamin C. Follow instructions.	Take vitamin C. Follow instructions.	1
+Meet at 9 a.m. – 5 p.m.	Meet at nine AM to five PM.	1
+The result was 1 in 5.	The result was one in five.	1
+It is 3 in wide.	It is three inches wide.	1
+Call me at 555-1234 today.	Call me at five five five, one two three four today.	1
+We took 500-1000 pictures.	We took five hundred to one thousand pictures.	1
+There were 500–1000 people.	There were five hundred to one thousand people.	1
+jan 4, 2020	January fourth, twenty twenty	1
+on january 5, 2021	on January fifth, twenty twenty-one	1
+Say may 5 times.	Say may five times.	1
+The class I’m in.	The class I'm in.	1
+9:00 AM - 5:00 PM	nine AM to five PM	1
+We have 2 1/2 hours.	We have two and a half hours.	1
+$100-$200	one hundred dollars to two hundred dollars	1
+10%-15%	ten percent to fifteen percent	1
+1km-5km	one kilometer to five kilometers	1
+The house is 1,200 sq. ft. and has a pool.	The house is one thousand two hundred square feet and has a pool.	1
+She is 5 ft. 6 in. tall.	She is five feet six inches tall.	1
+The baby weighed 7 lbs. 8 oz. at birth.	The baby weighed seven pounds eight ounces at birth.	1
+It took 2 hrs. 15 min. to finish.	It took two hours fifteen minutes to finish.	1
+I live on Main St. The bus stops there.	I live on Main Street. The bus stops there.	2
+Turn left on Oak St. The house is on the right.	Turn left on Oak Street. The house is on the right.	2
+The show starts at 8 p.m. EST.	The show starts at eight PM EST.	1
+The show starts at 8 EST. Do not be late.	The show starts at eight EST. Do not be late.	2
+The meeting is at 5 p.m. Monday.	The meeting is at five PM Monday.	1
+Doors open at 7 p.m. Eastern time on Friday.	Doors open at seven PM Eastern time on Friday.	1
+Polls close at 8 p.m. Tuesday in Ohio.	Polls close at eight PM Tuesday in Ohio.	1
+See Sec. 5 for details.	See section five for details.	1
+Ch. 4 is long.	chapter four is long.	1
+Cpl. Jones and Pres. Lincoln met.	Corporal Jones and President Lincoln met.	1
+Warner Bros. Pictures made it.	Warner Brothers Pictures made it.	1
+B2B sales are up.	B two B sales are up.	1
+The fair runs June 3-5, 2025.	The fair runs June third to fifth, twenty twenty-five.	1
+The meeting is in Oct. We will go.	The meeting is in October. We will go.	2
+We met on Fri. The weather was good.	We met on Friday. The weather was good.	2
+We open on Mon. We close on Fri.	We open on Monday. We close on Friday.	2
+Martin Luther King Jr. Day is in January.	Martin Luther King Junior Day is in January.	1
+Apple Inc. CEO Tim Cook spoke.	Apple Incorporated CEO Tim Cook spoke.	1
+He moved to 12 Park Ave. South last year.	He moved to twelve Park Avenue South last year.	1
+After class I went home.	After class I went home.	1
+In class I was bored.	In class I was bored.	1
+The best part I remember is the end.	The best part I remember is the end.	1
+In the next section I explain it.	In the next section I explain it.	1
+The only book I own is old.	The only book I own is old.	1
+We hiked up Mt. Rainier.	We hiked up Mount Rainier.	1
+Read Chapter XIV.	Read Chapter fourteen.	1
+On 7/4/26 we met.	On July fourth, twenty twenty-six we met.	1
+12/31/49	December thirty-first, twenty forty-nine	1
+1/1/50	January first, nineteen fifty	1
+The pump moves 5 L/min.	The pump moves five liters per minute.	1
+See Nos. 3 and 5.	See numbers three and five.	1
+Our garden is 100 sq ft.	Our garden is one hundred square feet.	1
+It is 1 sq. ft. wide.	It is one square foot wide.	1
+They need 5 sq. m. of cloth.	They need five square meters of cloth.	1
+We visited Ft. Worth.	We visited Fort Worth.	1
+Meet at Ft. Knox.	Meet at Fort Knox.	1
+She lives near Ft. Collins.	She lives near Fort Collins.	1
+It was 5 ft. We measured twice.	It was five feet. We measured twice.	2
+Wait 2 hrs. Then call.	Wait two hours. Then call.	2
+It weighs 3 lbs. Is that enough?	It weighs three pounds. Is that enough?	2
+She lives near St. James Park.	She lives near Saint James Park.	1
+We went to St. Petersburg.	We went to Saint Petersburg.	1
+She likes St. John.	She likes Saint John.	1
+They moved to Main St. East.	They moved to Main Street East.	1
+Meet me on Broad St. at noon.	Meet me on Broad Street at noon.	1
+Take Elm St. Then turn left.	Take Elm Street. Then turn left.	2
+The cost is est. $5.	The cost is estimated five dollars.	1
+Allow an est. 4 hours.	Allow an estimated four hours.	1
+It is an est. 7 miles away.	It is an estimated seven miles away.	1
+Call at 7 a.m. Pacific time.	Call at seven AM Pacific time.	1
+Meet at 8 a.m. Friday.	Meet at eight AM Friday.	1
+The show starts at 8 p.m. EDT.	The show starts at eight PM EDT.	1
+He left at 5 p.m. I stayed.	He left at five PM. I stayed.	2
+It was 9 a.m. The sun rose.	It was nine AM. The sun rose.	2
+Come at 6 p.m. Bring a friend.	Come at six PM. Bring a friend.	2
+Wait a sec. I'll be back.	Wait a sec. I'll be back.	2
+Give me a sec. The door is stuck.	Give me a sec. The door is stuck.	2
+It took 1 sec. Then it stopped.	It took one second. Then it stopped.	2
+I ate a fig. Then I slept.	I ate a fig. Then I slept.	2
+I met Max. He waved.	I met Max. He waved.	2
+She sat. They stood.	She sat. They stood.	2
+A2B is the route.	A two B is the route.	1
+I work in B2C sales.	I work in B two C sales.	1
+The M2M link is down.	The M two M link is down.	1
+We use H2O.	We use H two O.	1
+We sold 2B shares.	We sold two billion shares.	1
+They raised $4B.	They raised four billion dollars.	1
+The budget is 4M.	The budget is four million.	1
+I was born in Oct.	I was born in October.	1
+We met on Sun.	We met on Sunday.	1
+I work on Sat. and Sun.	I work on Saturday and Sunday.	1
+She sat. We waited.	She sat. We waited.	2
+The sun. It rose.	The sun. It rose.	2
+They wed. He smiled.	They wed. He smiled.	2
+The festival runs Aug. 9–12.	The festival runs August ninth to twelfth.	1
+Join us May 1st-3rd 2026.	Join us May first to third, twenty twenty-six.	1
+We met June 3. We left June 5.	We met June third. We left June fifth.	2
+They march 3-5 miles.	They march three to five miles.	1
+Run 3-5 miles in June.	Run three to five miles in June.	1
+It runs from 3-5 today.	It runs from three to five today.	1
+He works at Acme Inc. We do too.	He works at Acme Incorporated. We do too.	2
+I met Sam Jr. He smiled.	I met Sam Junior. He smiled.	2
+Turn onto Park Ave. Then stop.	Turn onto Park Avenue. Then stop.	2
+He lives at 1 Park Rd. West.	He lives at one Park Road West.	1
+We chose ACME Corp. Europe.	We chose ACME Corporation Europe.	1
+Read Part I: Getting started.	Read Part one: Getting started.	1
+In Act I, they meet.	In Act one, they meet.	1
+See Chapter I.	See Chapter one.	1
+After the act I sat down.	After the act I sat down.	1
+The part I play is small.	The part I play is small.	1
+In this chapter I discuss tea.	In this chapter I discuss tea.	1
+The war I remember was long.	The war I remember was long.	1
+After World War I, the borders changed.	After World War One, the borders changed.	1
+When I met Henry I was young.	When I met Henry I was young.	1
+Like Elizabeth I went home early.	Like Elizabeth I went home early.	1
+After lunch with John I got a ride.	After lunch with John I got a ride.	1
+The class I teach meets at 5 p.m.	The class I teach meets at five PM.	1
+She bought fruit, bread, etc. Then she left.	She bought fruit, bread, et cetera. Then she left.	2
+We need tools, paint, etc.	We need tools, paint, et cetera.	1
+We need pens, etc. for school.	We need pens, et cetera for school.	1
+We met at the U.S. Embassy.	We met at the US Embassy.	1
+The U.S. Supreme Court met.	The US Supreme Court met.	1
+We study U.S. history.	We study US history.	1
+She worked in the U.S. Do you remember?	She worked in the US. Do you remember?	1
+Next is plan B. Can you help?	Next is plan B. Can you help?	1
+We like Dr. Who.	We like Doctor Who.	1
+Mr. White met Ms. Green.	Mister White met Miss Green.	1
+Prof. Black was here.	Professor Black was here.	1
+It takes 5 ms. We checked.	It takes five milliseconds. We checked.	2
+The U.S. team won 3 in a row.	The US team won three in a row.	1
+She got 3 in May.	She got three in May.	1
+The board is 3 in. thick.	The board is three inches thick.	1
+The pool is 2 m deep.	The pool is two meters deep.	1
+The board is 2 ft. 3 in. long.	The board is two feet three inches long.	1
+See Tech. Rep. no. 92-02.	See technical report number ninety-two dash zero two.	1
+Tech. Rep. 12 describes it.	technical report twelve describes it.	1
+They hired a sales rep. He starts tomorrow.	They hired a sales rep. He starts tomorrow.	2
+I did one rep. Then I stopped.	I did one rep. Then I stopped.	2
+He works in tech. She teaches.	He works in tech. She teaches.	2
+Rep. Smith spoke.	Representative Smith spoke.	1
+Jones et. al. (2022) agree.	Jones et al (twenty twenty-two) agree.	1
+They met Al. He was friendly.	They met Al. He was friendly.	2
+I like Al. She likes Ed.	I like Al. She likes Ed.	2
+Ask Al. Then ask Ben.	Ask Al. Then ask Ben.	2
+There is 1 in the first and 0 in	There is one in the first and zero in	1
+Only let 3 in	Only let three in	1
+We counted 2 in	We counted two in	1
+It is 6 in long.	It is six inches long.	1
+The frame is 12 in. wide.	The frame is twelve inches wide.	1
+It measures 4in.	It measures four inches.	1
+Send the letter to Boston, MA 02111-1307.	Send the letter to Boston, MA zero two one one one dash one three zero seven.	1
+We live in Reston, VA 20191.	We live in Reston, VA two zero one nine one.	1
+Deliver to Santa Clara, CA 95051.	Deliver to Santa Clara, CA nine five zero five one.	1
+They sold 20191 copies.	They sold twenty thousand one hundred ninety-one copies.	1
+They had 95051 books.	They had ninety-five thousand fifty-one books.	1
+He counted 12345 people.	He counted twelve thousand three hundred forty-five people.	1
+Use the range 0..16.	Use the range zero to sixteen.	1
+Pages 1..5 are blank.	Pages one to five are blank.	1
+Values 2..12 are valid.	Values two to twelve are valid.	1
+It is 0.16.	It is zero point one six.	1
+It is .16.	It is zero point one six.	1
+We have 0.5 left.	We have zero point five left.	1
+It is a 32x32 bitmap.	It is a thirty-two by thirty-two bitmap.	1
+We need a 4x4.	We need a four by four.	1
+The size is 92 x 112.	The size is ninety-two by one hundred twelve.	1
+Find x in the formula.	Find x in the formula.	1
+The letter x comes next.	The letter x comes next.	1
+Set x to 3.	Set x to three.	1
+Read notes.txt first.	Read notes dot txt first.	1
+He opened the file archive.crt.	He opened the file archive dot crt.	1
+See LICENSE.BSD for details.	See LICENSE dot BSD for details.	1
+Use numpy.core.ma here.	Use numpy dot core dot ma here.	1
+Read example.c in the editor.	Read example dot c in the editor.	1
+We use X.509 certificates.	We use X dot five hundred nine certificates.	1
+I saw Dr.Smith at noon.	I saw Doctor Smith at noon.	1
+The U.K. economy grew.	The UK economy grew.	1
+She has a Ph.D.	She has a PhD.	1
+We met on 20 December 1996.	We met on the twentieth of December, nineteen ninety-six.	1
+They arrived 28 March 2007.	They arrived the twenty-eighth of March, two thousand seven.	1
+It was 11 March 1996.	It was the eleventh of March, nineteen ninety-six.	1
+We printed 20 December issues.	We printed twenty December issues.	1
+They bought 4 March tickets.	They bought four March tickets.	1
+I kept 5 June editions.	I kept five June editions.	1
+Volume I (the first book) is short.	Volume one (the first book) is short.	1
+1. Read the instructions.	one. Read the instructions.	1
+2. The second step is easy.	two. The second step is easy.	1
+5.1. Use a pen.	five point one. Use a pen.	1
+I have 1. You have 2.	I have one. You have two.	2
+The cost was 3. I paid.	The cost was three. I paid.	2
+There are 6. He has 4.	There are six. He has four.	2
+GPL-3.0-or-later	GPL-three point zero-or-later	1
+It is a 3.5-inch drive.	It is a three point five-inch drive.	1
+We took a 2.5-mile walk.	We took a two point five-mile walk.	1
+Use a 1.5-liter pot.	Use a one point five-liter pot.	1
+Meet me at 123 Main Dr. at 4:30.	Meet me at one hundred twenty-three Main Drive at four thirty.	1
+Walk 0.8 mi. Then turn left onto Oak Dr.	Walk zero point eight miles. Then turn left onto Oak Drive.	2
+Take Pine Dr. The road is closed.	Take Pine Drive. The road is closed.	2
+We met on Maple St. Jim was there too.	We met on Maple Street. Jim was there too.	1
+Call Dr. Smith today.	Call Doctor Smith today.	1
+I met Dr. Lee yesterday.	I met Doctor Lee yesterday.	1
+See Dr. Jones for details.	See Doctor Jones for details.	1
+She is 5 ft 6 in	She is five feet six inches	1
+He is 6 ft. 1 in	He is six feet one inch	1
+I had to let 3 in. They were cold.	I had to let three in. They were cold.	2
+We let 5 in. We closed the gate.	We let five in. We closed the gate.	2
+We let 2 in.	We let two in.	1
+The price was $2.50 per lb.	The price was two dollars and fifty cents per pound.	1
+She pays $10 per kg.	She pays ten dollars per kilogram.	1
+We used 3 cups per hr.	We used three cups per hour.	1
+Use 3/4 cup of milk and 2 tbsp. of oil.	Use three quarters cup of milk and two tablespoons of oil.	1
+Add 1 tsp. of salt.	Add one teaspoon of salt.	1
+Stir in 2 tsp of sugar.	Stir in two teaspoons of sugar.	1
+The show will start at 5 p.m. Doors open earlier.	The show will start at five PM. Doors open earlier.	1
+Come by at 5 p.m. Tomorrow will be too late.	Come by at five PM. Tomorrow will be too late.	1
+I'll arrive at 4 p.m. John arrives at 5.	I'll arrive at four PM. John arrives at five.	1
+She'll be here in 10 mins. Wait here.	She'll be here in ten minutes. Wait here.	1
+We left in Oct. Mary stayed.	We left in October. Mary stayed.	1
+We arrived at noon on Fri. Mark came later.	We arrived at noon on Friday. Mark came later.	1
+They met at 7 a.m. Central time.	They met at seven AM Central time.	1
+It is 5 p.m. London time.	It is five PM London time.	1
+We leave at 7 p.m. July 5.	We leave at seven PM July fifth.	1
+Meet at 3 p.m. Wed. in Boston.	Meet at three PM Wednesday in Boston.	1
+Come Fri. July 4.	Come Friday July fourth.	1
+The winner is John Smith Jr. Congratulations!	The winner is John Smith Junior. Congratulations!	1
+The dog is in Apt. 4B.	The dog is in Apartment four B.	1
+I live at 22B Baker St.	I live at twenty-two B Baker Street.	1
+Take Exit 12B before the bridge.	Take Exit twelve B before the bridge.	1
+Take Route 5B to the station.	Take Route five B to the station.	1
+We live in apartment 3B.	We live in apartment three B.	1
+We sold 1M tickets.	We sold one million tickets.	1
+The deal is worth $10K.	The deal is worth ten thousand dollars.	1
+She has 20K followers.	She has twenty thousand followers.	1
+We ran 10K on Sunday.	We ran ten K on Sunday.	1
+It was a 5K race.	It was a five K race.	1
+I finished a 10K run.	I finished a ten K run.	1
+World War I started in 1914.	World War One started in nineteen fourteen.	1
+The world war I studied was different.	The world war I studied was different.	1
+The war I read about was World War II.	The war I read about was World War Two.	1
+After the war I moved to Paris.	After the war I moved to Paris.	1
+I. E. Smith visits today.	I E Smith visits today.	1
+E. G. White wrote it.	E G White wrote it.	1
+J. E. Green met I. E. Lee.	J E Green met I E Lee.	1
+Try a sport, e.g. tennis.	Try a sport, for example, tennis.	1
+Add water, i.e. two cups.	Add water, that is, two cups.	1
+I like fruit, e. g. apples.	I like fruit, for example, apples.	1
+Hurry up! :) We have to leave.	Hurry up! We have to leave.	2
+What?! ½	What?! a half	2
+First! ¼	First! a quarter	2
+Really? ¾	Really? three quarters	2
+I paid $5. $ 10 was too much.	I paid five dollars. ten dollars was too much.	2
+He smiled. "Hi there!"	He smiled. "Hi there!"	2
+Go! (It's late.)	Go! (It's late.)	2
+On Monday Dr. Smith will visit.	On Monday Doctor Smith will visit.	1
+On Friday Dr. Jones called.	On Friday Doctor Jones called.	1
+On Wednesday Dr. Lee came by.	On Wednesday Doctor Lee came by.	1
+On Sunday St. Paul hosts the game.	On Sunday Saint Paul hosts the game.	1
+March 5 miles before lunch.	March five miles before lunch.	1
+We called Jan 3 times.	We called Jan three times.	1
+I visited Jan 2 days ago.	I visited Jan two days ago.	1
+The deadline is March 5 at noon.	The deadline is March fifth at noon.	1
+On Jan 3 the sun rose.	On January third the sun rose.	1
+Meet Jan 2 at noon.	Meet January second at noon.	1
+Read the notice, i.e.: the part about fees.	Read the notice, that is: the part about fees.	1
+Try a sport, e.g.: running.	Try a sport, for example: running.	1
+We ordered coffee, i.e., espresso.	We ordered coffee, that is, espresso.	1
+I like berries, e.g. blueberries.	I like berries, for example, blueberries.	1
+I. E. Park read the letter.	I E Park read the letter.	1
+They cited Directive 96/9/EC in a memo.	They cited Directive ninety-six slash nine slash EC in a memo.	1
+Look up code 177.25/1234 online.	Look up code one hundred seventy-seven point two five slash one thousand two hundred thirty-four online.	1
+The number is 1234/5678.	The number is twelve thirty-four slash five thousand six hundred seventy-eight.	1
+They used 3/8 of a cup.	They used three eighths of a cup.	1
+They met on 8/9/1996.	They met on August ninth, nineteen ninety-six.	1
+We are open 24/7.	We are open twenty-four seven.	1
+Read Report 07-49 today.	Read Report zero seven dash forty-nine today.	1
+See No. 04-25 for details.	See number zero four dash twenty-five for details.	1
+Read pages 7-49 before class.	Read pages seven to forty-nine before class.	1
+I have 7-9 days off.	I have seven to nine days off.	1
+We open at 07:49.	We open at seven forty-nine.	1
+Use version 2.x or later.	Use version two point x or later.	1
+We still support 2.x/3.x releases.	We still support two point x slash three point x releases.	1
+Try v1.2.x first.	Try version one point two point x first.	1
+We bought a car with a V8 engine.	We bought a car with a V eight engine.	1
+A V6 is smaller than a V8.	A V six is smaller than a V eight.	1
+The V12 sounded great.	The V twelve sounded great.	1
+Download V3.1 now.	Download version three point one now.	1
+Update to v4 today.	Update to version four today.	1
+Try v5.0.2 instead.	Try version five point zero point two instead.	1
+The file contains 4 KiB of data.	The file contains four kibibytes of data.	1
+We need 1 MiB of space.	We need one mebibyte of space.	1
+This machine has 8 GiB of RAM.	This machine has eight gibibytes of RAM.	1
+All KiB values are rounded.	All KiB values are rounded.	1
+The label says MiB.	The label says MiB.	1
+Please use GiB as the unit.	Please use GiB as the unit.	1
+Open src/reader_1.h first.	Open src slash reader underscore one dot h first.	1
+See docs/My-Guide.md for details.	See docs slash My dash Guide dot md for details.	1
+Read the file .config/NOTES.txt today.	Read the file dot config slash NOTES dot txt today.	1
+We use one and/or the other.	We use one and or the other.	1
+Sam and I read notes. He laughed.	Sam and I read notes. He laughed.	2
+I saw Dr. Green at noon.	I saw Doctor Green at noon.	1
+Thank you. ==========	Thank you.	1
+End === Start	End Start	1
+Two plus two = four.	Two plus two equals four.	1
+Price = $10.	Price equals ten dollars.	1
+A = B.	A equals B.	1
+It costs 99¢ today.	It costs ninety-nine cents today.	1
+The fee is 1¢ per page.	The fee is one cent per page.	1
+That costs 50¢ less.	That costs fifty cents less.	1
+She is 5'6" tall.	She is five feet six inches tall.	1
+He is 6' 1" tall.	He is six feet one inch tall.	1
+The shelf measures 1′2″ across.	The shelf measures one foot two inches across.	1
+I said "5" out loud.	I said "five" out loud.	1
+She wrote '5' on the board.	She wrote 'five' on the board.	1
+He scored two '6' marks.	He scored two 'six' marks.	1
+The board is 2 in by 4 in.	The board is two inches by four inches.	1
+The sign is 3 in by 5 in wide.	The sign is three inches by five inches wide.	1
+We need a 6 in by 8 in frame.	We need a six inches by eight inches frame.	1
+We need to get 3 in by noon.	We need to get three in by noon.	1
+She handed 5 in by the deadline.	She handed five in by the deadline.	1
+I let 2 in by mistake.	I let two in by mistake.	1
+That will be $15-20 per person.	That will be fifteen to twenty dollars per person.	1
+We spent £2–5 on tea.	We spent two to five pounds on tea.	1
+We expect a $5-8 million increase.	We expect a five to eight million dollars increase.	1
+It costs $3-$5 per bag.	It costs three dollars to five dollars per bag.	1
+We paid $7 for 2 books.	We paid seven dollars for two books.	1
+They paid $10 each.	They paid ten dollars each.	1
+Try our 4K TV.	Try our four K TV.	1
+I watched a 4K movie.	I watched a four K movie.	1
+The TV has an 8K display.	The TV has an eight K display.	1
+This was filmed in 4K.	This was filmed in four K.	1
+I ran a 5K yesterday.	I ran a five K yesterday.	1
+They gained 30K followers.	They gained thirty thousand followers.	1
+We raised $4K.	We raised four thousand dollars.	1
+They saved 4K dollars.	They saved four thousand dollars.	1
+My apartment is 3B.	My apartment is three B.	1
+Your seat number is 12B.	Your seat number is twelve B.	1
+Go to room #5B.	Go to room five B.	1
+Our profit was 2B.	Our profit was two billion.	1
+We have 2B shares.	We have two billion shares.	1
+We received $3B.	We received three billion dollars.	1
+Call +44 20 7946 0958.	Call plus four four, two zero, seven nine four six, zero nine five eight.	1
+Call +49 30 12345678 today.	Call plus four nine, three zero, one two three four five six seven eight today.	1
+Dial +33 1 23 45 67 89.	Dial plus three three, one, two three, four five, six seven, eight nine.	1
+The result is +44.	The result is plus forty-four.	1
+It is 30 + 15 = 45.	It is thirty plus fifteen equals forty-five.	1
+We added 1 + 20 + 300.	We added one plus twenty plus three hundred.	1
+She has 20/20 vision.	She has twenty twenty vision.	1
+Hindsight is 20/20.	Hindsight is twenty twenty.	1
+The odds are 1:10.	The odds are one to ten.	1
+The ratio is 2:1.	The ratio is two to one.	1
+Mix in a ratio of 1:12.	Mix in a ratio of one to twelve.	1
+We start at 1:10.	We start at one ten.	1
+She left at 2:15.	She left at two fifteen.	1
+The train comes at 1:12.	The train comes at one twelve.	1
+The event runs April 29-May 2.	The event runs April twenty-ninth to May second.	1
+It runs Aug. 31–Sept. 2, 2025.	It runs August thirty-first to September second, twenty twenty-five.	1
+We are open Mon.-Fri.	We are open Monday to Friday.	1
+We work Monday-Friday.	We work Monday to Friday.	1
+Mrs. Johnson-Smith works here.	Missus Johnson-Smith works here.	1
+It was a well-known fact.	It was a well-known fact.	1
+We had a Friday-night dinner.	We had a Friday-night dinner.	1
+I invited Drs. Jones and Clark for dinner.	I invited Doctors Jones and Clark for dinner.	1
+We met Drs. Jones and Patel.	We met Doctors Jones and Patel.	1
+I work with Drs. Green and White.	I work with Doctors Green and White.	1
+We live on Fifth Ave. New York police will attend.	We live on Fifth Avenue. New York police will attend.	1
+Her address is 12 Hill Rd. Jim is her neighbor.	Her address is twelve Hill Road. Jim is her neighbor.	1
+We met on Ocean Blvd. Ann went home.	We met on Ocean Boulevard. Ann went home.	1
+The entrance is on Park Ave. South.	The entrance is on Park Avenue South.	1
+Take 4th Ave. NW at noon.	Take fourth Avenue NW at noon.	1
+He lives on Oak Rd. West.	He lives on Oak Road West.	1
+That description is apt. He agreed.	That description is apt. He agreed.	2
+It sounds apt. We will use it.	It sounds apt. We will use it.	2
+Her comment was apt. I nodded.	Her comment was apt. I nodded.	2
+The plant is in Apt. B.	The plant is in Apartment B.	1
+It is Apt. 42.	It is Apartment forty-two.	1
+My address is Apt. 2A.	My address is Apartment two A.	1
+He lives in the U.S. A friend lives in Spain.	He lives in the US. A friend lives in Spain.	1
+Make a list of tools, pens, etc. An example follows.	Make a list of tools, pens, et cetera. An example follows.	2
+I work for Doe Inc. A colleague joined today.	I work for Doe Incorporated. A colleague joined today.	2
+She lives near Main St. A bus stops there.	She lives near Main Street. A bus stops there.	2
+We need fruit, bread, etc. However, tea is optional.	We need fruit, bread, et cetera. However, tea is optional.	2
+He lives in the U.S. Here is his number.	He lives in the US. Here is his number.	1
+She met A. A. Milne.	She met A A Milne.	1
+Read R. A. Fisher's report.	Read R A Fisher's report.	1
+Please call Mr. A. Brown.	Please call Mister A Brown.	1
+See Fig. 2A for details.	See figure two A for details.	1
+Use route No. 5B to get there.	Use route number five B to get there.	1
+Refer to Sec. 3C of the manual.	Refer to section three C of the manual.	1
+Please deliver to Apt. A.	Please deliver to Apartment A.	1
+The word is apt. A good choice!	The word is apt. A good choice!	2
+See Fig. 2B for details.	See figure two B for details.	1
+Refer to Sec. 3B of the manual.	Refer to section three B of the manual.	1
+The key is for Apt. 3B.	The key is for Apartment three B.	1
+Read my_notes/intro.txt today.	Read my underscore notes slash intro dot txt today.	1
+Check build-tools/gen_data.py first.	Check build dash tools slash gen underscore data dot py first.	1
+Go to docs2/index.md for details.	Go to docs two slash index dot md for details.	1
+Open example.com/readme.txt for details.	Open example dot com for details.	1
+See my-site.org/path/book.md for details.	See my dash site dot org for details.	1
+Visit https://example.com/a/b.txt today.	Visit example dot com today.	1
+The equation is Y'=F(X).	The equation is Y prime equals F (X).	1
+We know x' = 0.	We know x prime equals zero.	1
+Compare y′=x and z′=y.	Compare y prime equals x and z prime equals y.	1
+He wrote 'a'=one.	He wrote 'a' equals one.	1
+He said 'I' in English.	He said 'I' in English.	1
+This is James' bike.	This is James' bike.	1
+That sample weighs 10 mg.	That sample weighs ten milligrams.	1
+The mass is 1mg.	The mass is one milligram.	1
+It is less than 0.1 mg.	It is less than zero point one milligrams.	1
+We drove a 1958 MG.	We drove a nineteen fifty-eight MG.	1
+I saw 3 MG cars.	I saw three MG cars.	1
+He owns a 1967 MG.	He owns a nineteen sixty-seven MG.	1
+Ford Motor Co. CEO Jim Farley spoke on Monday.	Ford Motor Company CEO Jim Farley spoke on Monday.	1
+Merck & Co. Inc. reported results.	Merck and Company Incorporated reported results.	1
+I work for Smith & Co. She works elsewhere.	I work for Smith and Company. She works elsewhere.	2
+The code is CO. He wrote it.	The code is CO. He wrote it.	2
+Police said Det. Morgan arrived at 11:20 p.m. on Saturday.	Police said Detective Morgan arrived at eleven twenty PM on Saturday.	1
+Pvt. Harris met Fr. Doyle and Supt. Lee.	Private Harris met Father Doyle and Superintendent Lee.	1
+Atty. Gen. Jones met Mass. Gov. Smith.	Attorney General Jones met Massachusetts Governor Smith.	1
+Meet Det. Will Brown outside.	Meet Detective Will Brown outside.	1
+Turn at 12 Oak Ct. Apt. 3 is upstairs.	Turn at twelve Oak Court Apartment three is upstairs.	1
+Take Hwy. 101 to Rt. 9.	Take Highway one hundred one to Route nine.	1
+See pg. 5 for details.	See page five for details.	1
+Cf. Smith on birds ca. 1850.	Compare Smith on birds circa eighteen fifty.	1
+He attended Mass. Then he left.	He attended Mass. Then he left.	2
+Use the code CA. It works.	Use the code CA. It works.	2
+The label is PG. The rest is blank.	The label is PG. The rest is blank.	2
+He wrote pg. in pencil.	He wrote pg. in pencil.	1
+The units are ft. and mt. here.	The units are ft. and mt. here.	1
+We visited Ft. Lee and Mt. Hood.	We visited Fort Lee and Mount Hood.	1
+The café serves piña coladas.	The cafe serves pina coladas.	1
+The Earth orbits the Sun.	The Earth orbits the Sun.	1
+57.9 million km from the Sun.	fifty-seven point nine million km from the Sun.	1
+The Moon and the Sun. They shine.	The Moon and the Sun. They shine.	2
+I saw Jan. She was happy.	I saw Jan. She was happy.	2
+I spoke to Jan.	I spoke to Jan.	1
+Jan and Sun are names.	Jan and Sun are names.	1
+We met in Jan. It snowed.	We met in January. It snowed.	2
+Come on Sun. at noon.	Come on Sunday at noon.	1
+Sun., Jan. 5 is fine.	Sunday, January fifth is fine.	1
+Sun Jan 5 is fine.	Sunday January fifth is fine.	1
+Jan. 15 is a holiday.	January fifteenth is a holiday.	1
+He last saw Jan on Friday.	He last saw Jan on Friday.	1
+The Sun rises every morning.	The Sun rises every morning.	1
+World War I was a disaster.	World War One was a disaster.	1
+World War I changed the map.	World War One changed the map.	1
+World War I and World War II	World War One and World War Two	1
+Before World War I the town was small.	Before World War One the town was small.	1
+In Act I the hero dies.	In Act one the hero dies.	1
+Read Part I and Part II.	Read Part one and Part two.	1
+Type I error	Type one error	1
+Class I railroads	Class one railroads	1
+The part I played was small.	The part I played was small.	1
+The type I prefer is green.	The type I prefer is green.	1
+The World War I studied was shorter.	The World War I studied was shorter.	1
+Class I'm taking starts today.	Class I'm taking starts today.	1
+Then (at 5 p.m.) we left.	Then (at five PM) we left.	1
+Tomorrow (at 8 a.m.), please call.	Tomorrow (at eight AM), please call.	1
+Meet at 5 p.m. Then wait.	Meet at five PM. Then wait.	2
+The last bus left at 7 a.m.	The last bus left at seven AM.	1
+The final score was 3:1.	The final score was three to one.	1
+The ratio of men to women is 2:1.	The ratio of men to women is two to one.	1
+a 16:9 screen	a sixteen to nine screen	1
+The game ended 0:0.	The game ended zero to zero.	1
+The odds were 1:100.	The odds were one to one hundred.	1
+The score was 4:12.	The score was four to twelve.	1
+The train left at 16:09.	The train left at sixteen oh nine.	1
+See you at 8:00.	See you at eight o'clock.	1
+The park opens at 9:15 AM.	The park opens at nine fifteen AM.	1
+3:58:12	three hours fifty-eight minutes twelve seconds	1
+She ran 5K in 24:30.	She ran five K in twenty-four minutes thirty seconds.	1
+Finish time 1:01:01.	Finish time one hour one minute one second.	1
+I finished the race in 1:00:05.	I finished the race in one hour five seconds.	1
+Her time was 28:00.	Her time was twenty-eight minutes.	1
+Start at 23:01.	Start at twenty-three oh one.	1
+We close at 2:30 p.m.	We close at two thirty PM.	1
+The 9/11 attacks shocked us.	The nine eleven attacks shocked us.	1
+Open 24/7 for support.	Open twenty-four seven for support.	1
+Split the prize 50/50.	Split the prize fifty fifty.	1
+It is an 80/20 split.	It is an eighty twenty split.	1
+His blood pressure is 120/80.	His blood pressure is one hundred twenty over eighty.	1
+Her reading was 115/75.	Her reading was one hundred fifteen over seventy-five.	1
+RSVP by 5/20.	RSVP by May twentieth.	1
+It starts on 7/4.	It starts on July fourth.	1
+The due date is 10/31.	The due date is October thirty-first.	1
+The meeting moved to 05/20.	The meeting moved to May twentieth.	1
+The date was 9/11/2001.	The date was September eleventh, two thousand one.	1
+Use 3/16 inch bolts.	Use three sixteenths inch bolts.	1
+Mix 5/8 cup with 1/2 cup.	Mix five eighths cup with a half cup.	1
+He ate 5/20 of the pie.	He ate five twentieths of the pie.	1
+Divide by 1/2.	Divide by a half.	1
+Use 1 1/2 cups of rice.	Use one and a half cups of rice.	1
+Section 96/9/EC applies.	Section ninety-six slash nine slash EC applies.	1
+The fee is $25/month.	The fee is twenty-five dollars per month.	1
+They pay $15/hr.	They pay fifteen dollars per hour.	1
+The plan is $9.99/mo.	The plan is nine dollars and ninety-nine cents per month.	1
+We paid £3.50/day.	We paid three pounds fifty per day.	1
+The price was $2/lb.	The price was two dollars per pound.	1
+We pay $1/person.	We pay one dollar per person.	1
+The code is 5/hr.	The code is five slash hr.	1
+The prices are $5/$10.	The prices are five dollars slash ten dollars.	1
+Meet at 5/6 of the way.	Meet at five sixths of the way.	1
+The 3M company makes tape.	The three M company makes tape.	1
+3M makes masks.	three M makes masks.	1
+She works for 3M.	She works for three M.	1
+I bought a 5K TV.	I bought a five K TV.	1
+He completed a 5K.	He completed a five K.	1
+Grade 3B is noisy.	Grade three B is noisy.	1
+I teach class 4B.	I teach class four B.	1
+We sold 3M tickets.	We sold three million tickets.	1
+She has 3M followers.	She has three million followers.	1
+They donated $3M.	They donated three million dollars.	1
+The house cost $5K.	The house cost five thousand dollars.	1
+There are 5K people here.	There are five thousand people here.	1
+We sold 3B shares.	We sold three billion shares.	1
+The class has 30 kids.	The class has thirty kids.	1
+Dial 911 in an emergency.	Dial nine one one in an emergency.	1
+She called 911 for help.	She called nine one one for help.	1
+Call 911.	Call nine one one.	1
+911	nine one one	1
+The city had 911 residents.	The city had nine hundred eleven residents.	1
+We sold 911 tickets.	We sold nine hundred eleven tickets.	1
+Agent 007	Agent zero zero seven	1
+Use code 0042 today.	Use code zero zero four two today.	1
+007	zero zero seven	1
+Meet at 07:30.	Meet at seven thirty.	1
+Use 0.07 grams.	Use zero point zero seven grams.	1
+ZIP code 90210	ZIP code nine zero two one zero	1
+Her zip is 10001.	Her zip is one zero zero zero one.	1
+ZIP: 02111-1234	ZIP: zero two one one one dash one two three four	1
+Send to Boston, MA 02111.	Send to Boston, MA zero two one one one.	1
+We counted 90210 votes.	We counted ninety thousand two hundred ten votes.	1
+The total is 12345.	The total is twelve thousand three hundred forty-five.	1
+The 49ers won.	The forty-niners won.	1
+The 76ers played last night.	The seventy-sixers played last night.	1
+There were 49 players.	There were forty-nine players.	1
+The 1990s are back.	The nineteen nineties are back.	1
+Class of '08	Class of oh eight	1
+She was in the class of ’99.	She was in the class of ninety-nine.	1
+Back in '05, I was a student.	Back in oh five, I was a student.	1
+He wrote '08' on a card.	He wrote 'eight' on a card.	1
+She read '12' aloud.	She read 'twelve' aloud.	1
+It lasted 1h 30m.	It lasted one hour thirty minutes.	1
+The trip took 2h5m.	The trip took two hours five minutes.	1
+We waited 2h 1m.	We waited two hours one minute.	1
+The rope is 30m long.	The rope is thirty meters long.	1
+A 1m gap remained.	A one meter gap remained.	1
+Please dial 411 for information.	Please dial four one one for information.	1
+The office has 411 chairs.	The office has four hundred eleven chairs.	1
+That part costs $911.	That part costs nine hundred eleven dollars.	1
+Grade 3B and class 5K are here.	Grade three B and class five K are here.	1
+ZIP code: 12345-0987	ZIP code: one two three four five dash zero nine eight seven	1
+The zip code is 90210.	The zip code is nine zero two one zero.	1
+I need a 5K monitor.	I need a five K monitor.	1
+5K	five K	1
+3M	three M	1
+They saved 5K dollars.	They saved five thousand dollars.	1
+Our budget is 3M.	Our budget is three million.	1
+The price is 3.3M.	The price is three point three million.	1
+They raised 5K.	They raised five thousand.	1
+Use 2/3 of the milk.	Use two thirds of the milk.	1
+Add 3/16 of a teaspoon.	Add three sixteenths of a teaspoon.	1
+Meet us on 1/2.	Meet us on January second.	1
+The price is $15.50/hr.	The price is fifteen dollars and fifty cents per hour.	1
+The game ended 3:2 in extra time.	The game ended three to two in extra time.	1
+It took 0:00:30.	It took thirty seconds.	1
+She ran the 5K in 19:56.	She ran the five K in nineteen minutes fifty-six seconds.	1
+Open 24/7 in Boston.	Open twenty-four seven in Boston.	1
+We remember 9/11 in New York.	We remember nine eleven in New York.	1
+I work at 3M now.	I work at three M now.	1
+3M sells tape.	three M sells tape.	1
+We spent 3M on the project.	We spent three million on the project.	1
+Only 1/99 was lost.	Only one ninety-ninth was lost.	1
+They split the money 60/40.	They split the money sixty forty.	1
+She got a 5K bonus.	She got a five thousand bonus.	1
+We meet on 5/20 in Chicago.	We meet on May twentieth in Chicago.	1
+I need a 5/16 in bolt.	I need a five sixteenths inch bolt.	1
+She finished the 10K in 38:25.	She finished the ten K in thirty-eight minutes twenty-five seconds.	1
+Open ca-bundle.crt today.	Open ca dash bundle dot crt today.	1
+Read pg-test.txt aloud.	Read pg dash test dot txt aloud.	1
+We study life ca. 1750.	We study life circa seventeen fifty.	1
+Compare pg. 10 with pg. 11.	Compare page ten with page eleven.	1
+The variable is co.	The variable is co.	1
+The filename is co.txt.	The filename is co dot txt.	1
+Miller Co. hired a dozen people.	Miller Company hired a dozen people.	1
+© 2020 Huawei Technologies Co., Ltd.	copyright twenty twenty Huawei Technologies Company, Limited.	1
+See 33:291-297, 1997.	See thirty-three: two hundred ninety-one to two hundred ninety-seven, nineteen ninety-seven.	1
+The value is 3:2.5.	The value is three to two point five.	1
+Mix at a ratio of 1:1.5.	Mix at a ratio of one to one point five.	1
+The values are 3:0 and 1:2.	The values are three to zero and one to two.	1
+These are 2.5 and 3.2.	These are two point five and three point two.	1
+ID 0001	ID zero zero zero one	1
+Code 0057	Code zero zero five seven	1
+(at 5 p.m.)	(at five PM)	1
+The meeting is tomorrow (at 5 p.m.)	The meeting is tomorrow (at five PM)	1
+She had a meeting (at 5 p.m.).	She had a meeting (at five PM).	1
+He leaves at 5 p.m.	He leaves at five PM.	1
+I wake up at 6 a.m.	I wake up at six AM.	1
+She arrived on Sun, Jan 3.	She arrived on Sunday, January third.	1
+They met on Sun. and Mon.	They met on Sunday and Monday.	1
+We eat from Sat. to Sun.	We eat from Saturday to Sunday.	1
+Tickets sold out by Sun.	Tickets sold out by Sunday.	1
+The sun sets on Sun.	The sun sets on Sunday.	1
+Many planets orbit the Sun. Venus is one.	Many planets orbit the Sun. Venus is one.	2
+Jan. and Feb. are cold.	January and February are cold.	1
+Open Sun. at noon.	Open Sunday at noon.	1
+Sun Jan. 5 at 3:00 p.m.	Sunday January fifth at three PM.	1
+Ask Jan. Then tell me.	Ask Jan. Then tell me.	2
+Say hello to Jan. I will call later.	Say hello to Jan. I will call later.	2
+The poem is by Jan.	The poem is by Jan.	1
+Sun, Jan and Sue are friends.	Sun, Jan and Sue are friends.	1
+The World War I memorial opened today.	The World War One memorial opened today.	1
+The World War I era changed everything.	The World War One era changed everything.	1
+It was the World War I centenary.	It was the World War One centenary.	1
+The Act I finale is next.	The Act one finale is next.	1
+My Type I diabetes is under control.	My Type one diabetes is under control.	1
+After the class I took the test.	After the class I took the test.	1
+The chapter I read was long.	The chapter I read was long.	1
+The CEO of 3M says it is safe.	The CEO of three M says it is safe.	1
+The company 3M makes tape.	The company three M makes tape.	1
+They gave him a 5K raise.	They gave him a five thousand raise.	1
+3M tickets were sold.	three million tickets were sold.	1
+They sold 3M books and 5K tickets.	They sold three million books and five thousand tickets.	1
+The ZIP code was 90210.	The ZIP code was nine zero two one zero.	1
+The postal code was 02111.	The postal code was zero two one one one.	1
+Her score was 12345.	Her score was twelve thousand three hundred forty-five.	1
+The price was $90210.	The price was ninety thousand two hundred ten dollars.	1

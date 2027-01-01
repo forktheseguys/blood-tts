@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+/// Row count per job. The last job may be shorter.
+pub fn chunk_rows(rows: u64, threads: u64) -> u64 {
+    if rows == 0 { return 1 }
+    (rows - 1) / std.num.max(threads, 1) + 1
+}
+
+/// Run body(job index, disjoint rows); no scheduling on the single-job path.
+pub fn parallel_rows(mut y: [f32], job_size: u64, body: (u64, mut [f32]) -> () from {})
+    needs { std.tasks.Tasks } {
+    if y.len() == 0 { return }
+    if y.len() <= job_size {
+        body(0, mut y)
+    } else {
+        std.tasks.par_for_chunks_mut(mut y, job_size, body)
+    }
+}
+
+// PoolTasks steals chunks dynamically. Offer several per worker for the
+// fast cores, but never offer more jobs than the caller permits when the
+// underlying pool is wider than requested. Keep one-worker calls inline.
+priv fn work_rows(rows: u64, threads: u64) -> u64 needs { std.tasks.Tasks } {
+    if threads <= 1 { return std.num.max(1u64, rows) }
+    let width = std.tasks.Tasks.width()
+    chunk_rows(rows, if threads >= width { 4 * width } else { threads })
+}

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Predictor IN is parameter-free. The decoder applies *both* affine maps.
+priv fn adaptive(layer: Affine, x: [f32], style: [f32], alpha: [f32], threads: u64,
+    stop: voice.Stop, mut y: Vec<f32>) needs { std.tasks.Tasks } fails { voice.ModelError } {
+    stop.check()?
+    let params = layer.fc.linear(style, 1, stop)
+    normalize_into(x, params.len() / 2, layer.scale, layer.bias, 0.00001,
+        threads, true, stop, params, alpha, mut y)
+    stop.check()?
+}
+
+priv fn residual(layer: Residual, x: [f32], style: [f32], threads: u64, stop: voice.Stop)
+    -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let a = layer.first.inputs
+    let b = layer.first.outputs
+    let up = !layer.pool.is_empty()
+    let y = Vec.filled<f32>(x.len(), 0.0)
+    adaptive(layer.norm1, x, style, [], threads, stop, mut y)?
+    if up { y = depthwise_transpose(y, layer.pool, layer.bias, a, 3, 2, 1, 1, threads, stop) }
+    stop.check()?
+    let h = layer.first.conv(y, 1, 1, 1, threads, stop)
+    let z = Vec.filled<f32>(h.len(), 0.0)
+    adaptive(layer.norm2, h, style, [], threads, stop, mut z)?
+    stop.check()?
+    let out = layer.second.conv(z, 1, 1, 1, threads, stop)
+    stop.check()?
+    // The pointwise projection commutes with repeating each row twice.
+    let skip = if layer.skip is .Some(filter) { filter.linear(x, threads, stop) } else { x.to_vec() }
+    for t in 0..out.len() / b {
+        if t % 128 == 0 { stop.check()? }
+        let row = if up { t / 2 } else { t }
+        for i in 0..b {
+            out[t * b + i] = (out[t * b + i] + skip[row * b + i]) * 0.707106781187
+        }
+    }
+    out
+}

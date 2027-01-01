@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+// Adapted rule lists: KittenML tts_norm.py, Apache-2.0. See docs/READING.md.
+namespace voice.text
+
+priv fn abbreviation(s: str) -> str {
+    match std.text.ascii_lower_str(s) {
+        "mr" => "Mister"
+        "mrs" => "Missus"
+        "ms" => "Miss"
+        "dr" => "Doctor"
+        "drs" => "Doctors"
+        "prof" => "Professor"
+        "rev" => "Reverend"
+        "hon" => "Honorable"
+        "gen" => "General"
+        "capt" => "Captain"
+        "lt" => "Lieutenant"
+        "col" => "Colonel"
+        "sgt" => "Sergeant"
+        "cpl" => "Corporal"
+        "det" => "Detective"
+        "pvt" => "Private"
+        "fr" => "Father"
+        "supt" => "Superintendent"
+        "atty" => "Attorney"
+        "pres" => "President"
+        "bros" => "Brothers"
+        "maj" => "Major"
+        "cmdr" => "Commander"
+        "adm" => "Admiral"
+        "sen" => "Senator"
+        "gov" => "Governor"
+        "rep" => "Representative"
+        "apt" => "Apartment"
+        "ext" => "extension"
+        "approx" => "approximately"
+        "vs" => "versus"
+        "est" => "estimated"
+        "dept" => "department"
+        "univ" => "university"
+        "fig" => "figure"
+        "eq" => "equation"
+        "ref" => "reference"
+        "vol" => "volume"
+        "incl" => "including"
+        "excl" => "excluding"
+        "min" => "minimum"
+        "max" => "maximum"
+        "avg" => "average"
+        "mt" => "Mount"
+        "ft" => "Fort"
+        "appt" => "appointment"
+        "pp" => "pages"
+        "pg" => "page"
+        "hwy" => "Highway"
+        "rt" => "Route"
+        "ct" => "Court"
+        "co" => "Company"
+        "ca" => "circa"
+        "jr" => "Junior"
+        "sr" => "Senior"
+        "inc" => "Incorporated"
+        "ltd" => "Limited"
+        "corp" => "Corporation"
+        "mins" => "minutes"
+        "hrs" => "hours"
+        "wks" => "weeks"
+        "yrs" => "years"
+        "ave" => "Avenue"
+        "rd" => "Road"
+        "blvd" => "Boulevard"
+        // Calendar names need a capital; "she sat." and "the sun." do not.
+        _ if !capital(s) => ""
+        "mon" => "Monday"
+        "tue" | "tues" => "Tuesday"
+        "wed" | "weds" => "Wednesday"
+        "thu" | "thur" | "thurs" => "Thursday"
+        "fri" => "Friday"
+        "sat" => "Saturday"
+        "sun" => "Sunday"
+        "jan" => month(1)
+        "feb" => month(2)
+        "mar" => month(3)
+        "apr" => month(4)
+        "jun" => month(6)
+        "jul" => month(7)
+        "aug" => month(8)
+        "sep" | "sept" => month(9)
+        "oct" => month(10)
+        "nov" => month(11)
+        "dec" => month(12)
+        _ => ""
+    }
+}
+
+// A period alone isn't calendar evidence: "I saw Jan." or "the Sun."
+priv fn calendar_context(t: [Token], i: u64, next: str) -> bool {
+    if numeric(next) || calendar_word(next) { return true }
+    let previous = preceding_label(t, i)
+    if previous is "in" | "on" | "until" | "since" | "during" | "last" | "next" | "this" | "every" { return true }
+    if tok(t, i) == "Sun" && (previous is "open" | "closed" | "by" || next == "at") { return true }
+    if next is "and" | "or" | "to" | "," | "-" | "—" && calendar_word(tok(t, i + 3)) { return true }
+    if i >= 2 && previous is "and" | "or" | "to" | "," | "-" | "—" {
+        let j = if i >= 3 && tok(t, i - 2) == "." { i - 3 } else { i - 2 }
+        return calendar_word(tok(t, j))
+    }
+    false
+}
+
+// Use the same evidence for the boundary decision and the expansion.
+priv fn abbreviation_at(t: [Token], i: u64, next: str) -> str {
+    let word = tok(t, i)
+    let key = std.text.ascii_lower_str(word)
+    if key is "ch" | "sec" {
+        if !numeric(next) { return "" }
+        return if key == "ch" { "chapter" } else { "section" }
+    }
+    if key == "fig" && !numeric(next) { return "" }
+    if key == "apt" && !numeric(next) && !(capital(word) && next.len() == 1 && capital(next)) { return "" }
+    if key is "max" | "min" | "est" && !(numeric(next) || next is "$$" | "£" | "€" | "¥") { return "" }
+    if key is "mt" | "ft" && !capital(next) { return "" }
+    if word.len() > 1 && word == std.text.ascii_upper_str(word) { return "" }
+    if key is "sun" | "jan" && !calendar_context(t, i, next) { return "" }
+    if key == "co" && !capital(word) { return "" }
+    if key is "pg" | "ca" && !numeric(next) { return "" }
+    if key is "hwy" | "rt" && !numeric(next) && !capital(next) { return "" }
+    if key is "det" | "pvt" | "fr" | "supt" | "atty" && !capital(next) { return "" }
+    if key == "cf" && (capital(next) || numeric(next)) { return if capital(word) { "Compare" } else { "compare" } }
+    if word == "Mass" && next is "Gov" | "Sen" | "Rep" { return "Massachusetts" }
+    let previous = preceding_label(t, i)
+    if key == "et" && next == "al" { return "et" }
+    if key == "al" && previous == "et" { return "al" }
+    if key == "tech" && std.text.eq_ignore_ascii_case(next, "rep") { return "technical" }
+    if key == "rep" {
+        if previous == "tech" { return "report" }
+        if !capital(word) || !capital(next) || starts_sentence(next) { return "" }
+    }
+    abbreviation(word)
+}
+
+priv fn roman(t: [Token], i: u64) -> str {
+    if i == 0 { return "" }
+    let n: u64 = match tok(t, i) {
+        "I" => 1
+        "II" => 2
+        "III" => 3
+        "IV" => 4
+        "V" => 5
+        "VI" => 6
+        "VII" => 7
+        "VIII" => 8
+        "IX" => 9
+        "X" => 10
+        "XI" => 11
+        "XII" => 12
+        "XIII" => 13
+        "XIV" => 14
+        "XV" => 15
+        "XVI" => 16
+        "XVII" => 17
+        "XVIII" => 18
+        "XIX" => 19
+        "XX" => 20
+        _ => return ""
+    }
+    let before = tok(t, i - 1)
+    let key = std.text.ascii_lower_str(before)
+    let world_war = i >= 2 && key == "war" && std.text.eq_ignore_ascii_case(tok(t, i - 2), "world")
+    // I is a pronoun by default. Require a numbered heading, named war or
+    // regnal position, not a guess about which verbs might follow a pronoun.
+    if n == 1 {
+        let next = tok(t, i + 1)
+        let terminal = next.is_empty() || next is "." | "," | ":" | ";" | "(" | ")" | "\"" | "!" | "?" | "—"
+        let heading = before is "Chapter" | "Part" | "Act" | "Section" | "Book" | "Volume" | "Type" | "Class"
+        let named_war = world_war && before == "War" && tok(t, i - 2) == "World"
+        let start = if named_war { i - 2 } else { i - 1 }
+        let determined = preceding_label(t, start) is "the" | "this" | "my" | "your"
+        let relative = determined && (next.ends_with("ed") || next is "read" | "took" | "saw" | "wrote")
+        let label = (heading || named_war) && next != "'" && !relative
+        let reference = key == "chapter" && i >= 2 && std.text.eq_ignore_ascii_case(tok(t, i - 2), "read")
+        let monarch = before is "Elizabeth" | "Henry" | "Charles" | "George" | "Richard" | "James" | "Edward"
+        if !(label || heading && terminal || reference && (terminal || next.ends_with("ly")) ||
+            world_war && (terminal || next is "began" | "started" | "ended") || monarch && (terminal || next is "ruled" | "reigned")) { return "" }
+    }
+    if world_war {
+        let word = cardinal(n)
+        return "${std.text.ascii_upper_str(word[..1].clone())}${word[1..]}"
+    }
+    if key is "chapter" | "section" | "part" | "volume" | "book" | "act" | "phase" | "appendix" |
+        "type" | "class" | "figure" | "table" | "step" | "stage" { return cardinal(n) }
+    if key is "henry" | "louis" | "elizabeth" | "edward" | "george" | "charles" | "william" |
+        "paul" | "john" | "james" | "richard" | "philip" | "alexander" | "catherine" | "mary" |
+        "francis" | "pope" | "benedict" | "leo" | "frederick" | "peter" | "nicholas" {
+        return "the ${ordinal(n)}"
+    }
+    ""
+}
+
+priv fn final_dot(t: [Token], dot: u64) -> bool {
+    dot + 1 == t.len() || tok(t, dot + 1) is "\"" | "'" | ")"
+}
+
+// An uncertain boundary stays in one record. Keep the audible pause before
+// a likely new sentence, but not inside J. R. R. Tolkien or the U.S. Army.
+priv fn keep_period(t: [Token], dot: u64) -> bool {
+    if final_dot(t, dot) { return true }
+    let next = tok(t, dot + 1)
+    if !capital(next) || (next.len() == 1 && tok(t, dot + 2) == ".") { return false }
+    if dot >= 2 && std.text.ascii_lower_str(tok(t, dot - 2)) is "vitamin" | "grade" | "plan" | "option" { return true }
+    starts_sentence(next)
+}
+
+priv fn starts_sentence(next: str) -> bool {
+    next is "A" | "An" | "Here" | "However" | "I" | "He" | "She" | "It" | "We" | "You" | "They" | "The" | "There" | "This" | "That" | "Let" |
+        "My" | "Your" | "His" | "Her" | "Their" | "Our" | "These" | "Those" | "Then" | "But" | "And" | "When" |
+        "What" | "How" | "Now" | "Why" | "Where" | "Who" | "Which" | "Do" | "Did" | "Does" | "Is" | "Are" |
+        "Was" | "Were" | "Can" | "Would" | "Will" | "Could" | "Please" | "See" | "Bring" | "Next" | "So" | "If"
+}
+
+// Prefer a street suffix to a title only with evidence of an address.
+priv fn street_suffix(t: [Token], i: u64) -> bool {
+    if i < 2 || !capital(tok(t, i - 1)) || calendar_word(tok(t, i - 1)) { return false }
+    if numeric(tok(t, i - 2)) || std.text.ascii_lower_str(tok(t, i - 2)) is "on" | "onto" | "take" | "along" | "down" | "off" { return true }
+    i >= 3 && tok(t, i - 2) == "." && std.text.eq_ignore_ascii_case(tok(t, i - 3), "st")
+}
+
+priv fn name_reading(t: [Token], i: u64) -> (str, u64) {
+    let r = roman(t, i)
+    if !r.is_empty() { return (r, i + 1) }
+    let s = tok(t, i)
+    let key = std.text.ascii_lower_str(s)
+    let dot = i + 1
+    if s == "Sun" {
+        let date = if tok(t, dot) == "," { dot + 1 } else { dot }
+        if calendar_word(tok(t, date)) && named_date(t, date) is .Some(_) { return ("Sunday", dot) }
+    }
+    if tok(t, dot) == "." && adjacent(t, dot) {
+        let after = tok(t, i + 2)
+        if key == "ph" && adjacent(t, i + 2) && std.text.eq_ignore_ascii_case(after, "d") {
+            let end = i + 3
+            if tok(t, end) == "." && !keep_period(t, end) { end += 1 }
+            return ("PhD", end)
+        }
+        if tok(t, i + 3) == "." && !(capital(s) && capital(after)) {
+            let comma = if tok(t, i + 4) is "," | ":" | ";" { "" } else { "," }
+            if key == "e" && std.text.eq_ignore_ascii_case(after, "g") { return ("for example$comma", i + 4) }
+            if key == "i" && std.text.eq_ignore_ascii_case(after, "e") { return ("that is$comma", i + 4) }
+        }
+        if key == "etc" { return ("et cetera", if i > 0 && keep_period(t, dot) { dot } else { i + 2 }) }
+        let direction = after is "East" | "West" | "North" | "South" | "NE" | "NW" | "SE" | "SW" | "N" | "E" | "W" | "S"
+        if key == "st" || key == "dr" && street_suffix(t, i) {
+            if capital(after) && !direction && !street_suffix(t, i) && !starts_sentence(after) { return ("Saint", i + 2) }
+            let street = if key == "dr" { "Drive" } else { "Street" }
+            return (street, if final_dot(t, dot) || capital(after) && !direction { dot } else { i + 2 })
+        }
+        if key == "no" && numeric(after) { return ("number", i + 2) }
+        if key == "nos" && numeric(after) { return ("numbers", i + 2) }
+        if s.len() == 1 && capital(s) {
+            let letters = s.clone()
+            let j = dot
+            while adjacent(t, j + 1) && tok(t, j + 1).len() == 1 && capital(tok(t, j + 1)) &&
+                adjacent(t, j + 2) && tok(t, j + 2) == "." {
+                letters.push(tok(t, j + 1))
+                j += 2
+            }
+            return (letters, if keep_period(t, j) { j } else { j + 1 })
+        }
+        let expansion = abbreviation_at(t, i, after)
+        if !expansion.is_empty() {
+            let pause = capital(after) && (calendar_word(s) && !calendar_word(after) ||
+                key is "ave" | "blvd" | "rd" && !direction ||
+                key is "jr" | "sr" | "inc" | "corp" | "ltd" && tok(t, i + 3) is "!" | "?")
+            let end = if final_dot(t, dot) || pause { dot } else { dot + 1 }
+            return (expansion, end)
+        }
+    }
+    if key == "vs" { return ("versus", dot) }
+    (s, dot)
+}

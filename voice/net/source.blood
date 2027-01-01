@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// The 300:1 half-pixel downsample reads samples 149 and 150 of each
+// repeated F0 row. It never sees the phase offsets added at sample zero.
+priv fn source_phases(hz: [f32]) -> Vec<f32> {
+    let phase = Vec.filled<f32>(hz.len() * 9, 0.0)
+    for i in 0..9 {
+        // Cast -> CumSum -> Cast: round the prefix, not its running total.
+        let prefix: f64 = 0.0
+        for t in 0..hz.len() {
+            let u = (hz[t] * (i + 1).to_f32()) / 24000.0
+            prefix += (u - u.floor()).to_f64()
+            phase[t * 9 + i] = prefix.to_f32() * 6.2831855 * 300.0
+        }
+    }
+    phase
+}
+
+priv fn recorded_source(hz: [f32], phase: [f32], weights: [f32], bias: f32, move noise: voice.Noise,
+    stop: voice.Stop) -> Vec<f32> fails { voice.BadNoise } {
+    let out = Vec.with_capacity<f32>(hz.len() * 300)
+    for s in 0..hz.len() * 300 {
+        if s % 256 == 0 && stop.requested() { return [] }
+        let x = std.num.max(0.0f32, (s.to_f32() + 0.5) * (1.0 / 300.0) - 0.5)
+        let i = x.to_u64()
+        let j = std.num.min(i + 1, hz.len() - 1)
+        let b = x - i.to_f32()
+        let voiced = hz[s / 300] > 10.0
+        let y = bias
+        for k in 0..9 {
+            let z = noise.next()?
+            let v = if voiced {
+                let a = (1.0 - b) * phase[i * 9 + k] + b * phase[j * 9 + k]
+                0.1 * a.sin() + 0.003 * z
+            } else { (0.1 / 3.0) * z }
+            y += v * weights[k]
+        }
+        out.push(y.tanh())
+    }
+    out
+}
+
+priv fn harmonic_source(hz: [f32], weights: [f32], bias: f32, move noise: voice.Noise,
+    stop: voice.Stop = voice.Stop.new(), threads: u64 = 1) -> Vec<f32>
+    needs { std.tasks.Tasks } fails { voice.BadNoise } {
+    let phase = source_phases(hz)
+    let .Some(seeds) = noise.frame_seeds(hz.len()) else {
+        return recorded_source(hz, phase, weights, bias, move noise, stop)?
+    }
+    // The dot product of nine independent standard normals with w is
+    // itself normal, with standard deviation sqrt(sum(w[k]^2)).
+    let power: f32 = 0.0
+    for w in weights { power += w * w }
+    let gain = power.sqrt()
+    let out = Vec.filled<f32>(hz.len() * 300, 0.0)
+    let n = work_rows(hz.len(), threads)
+    parallel_rows(mut out, n * 300) { job, mut dst =>
+        for row in 0..dst.len() / 300 {
+            let t = job * n + row
+            let rng = std.rand.seeded(seeds[t])
+            let voiced = hz[t] > 10.0
+            let level = gain * if voiced { 0.003 } else { 0.1 / 3.0 }
+            for k in 0..300 {
+                if k % 256 == 0 && stop.requested() { return }
+                let z = rng.normal_f32()
+                let y = bias + level * z
+                if voiced {
+                    let s = t * 300 + k
+                    let pos = std.num.max(0.0f32, (s.to_f32() + 0.5) * (1.0 / 300.0) - 0.5)
+                    let i = pos.to_u64()
+                    let b = pos - i.to_f32()
+                    let j = std.num.min(i + 1, hz.len() - 1)
+                    let sum = splat(0.0)
+                    for group in 0..2 {
+                        let offset = group * 4
+                        let a = load4(phase, i * 9 + offset) * splat(1.0 - b)
+                            + load4(phase, j * 9 + offset) * splat(b)
+                        sum = madd(sin4(a), load4(weights, offset), sum)
+                    }
+                    let last = (1.0 - b) * phase[i * 9 + 8] + b * phase[j * 9 + 8]
+                    y += 0.1 * (std.simd.f32x4.reduce_add(sum) + last.sin() * weights[8])
+                }
+                dst[row * 300 + k] = y.tanh()
+            }
+        }
+    }
+    out
+}

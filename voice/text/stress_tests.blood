@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.text
+
+test "compound stress uses sounds rather than the length of the spelling" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "first-class sixty-seven eighty-nine") == "fˈɜɹstklˌæs sˈɪkstisˌɛvən ˌATinˈIn"
+        assert spoken(lex, "twenty-one-year-old") == "twˌɛntiwˈʌnjˌɪɹˈOld"
+        assert spoken(lex, "state-of-the-art") == "stˈAtʌvðiˈɑɹt"
+    }
+}
+
+test "weak forms consider the sound beyond stress marks" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "the FBI the UK the hour the one") == "ði ˌɛfbˌiˈI ðə jˌukˈA ði ˈWəɹ ðə wˈʌn"
+        assert spoken(lex, "To an old house.") == "tə ɐn ˈOld hˈWs."
+    }
+}
+
+test "sentence-final auxiliaries, particles and transparent marks" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "I can. I will. I have. I won't.") == "ˌI kˈæn. ˌI wˈɪl. ˌI hˈæv. ˌI wˈOnt."
+        assert spoken(lex, "I am. Come in.") == "ˌI æm. kˈʌm ˈɪn."
+        assert spoken(lex, "the (only) to \"everyone\"") == "ði (ˈOnli) tʊ “ˈɛvɹiwən”"
+    }
+}
+
+test "a letter label is not an article and demonstratives can be subjects" {
+    provide { std.sys.Host } {
+        let lex = Lexicon.open("data/english.lex")?
+        assert spoken(lex, "Room A is empty.") == "ɹˈum ˈA ɪz ˈɛmpti."
+        assert spoken(lex, "I think that is my hat.") == "ˌI θˈɪŋk ðˈæt ɪz mI hˈæt."
+        assert spoken(lex, "She let the cat in again.") == "ʃˌi lˈɛt ðə kˈæt ˈɪn əɡˈɛn."
+    }
+}

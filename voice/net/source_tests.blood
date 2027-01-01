@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+test "voicing threshold and the two harmonic noise gains" {
+    provide { std.tasks.PoolTasks } {
+        let x: Vec<f32> = [10.0, 20.0]
+        let z = Vec.filled<f32>(600 * 9, 0.0)
+        z[0] = 3.0
+        z[599 * 9] = 1.0
+        let n = voice.Noise.given(z, Vec.filled<f32>(9, 0.5))?
+        let w = Vec.filled<f32>(9, 0.0)
+        w[0] = 1.0
+        let src = harmonic_source(x, w, 0.0, move n)?
+        assert src.len() == 600
+        assert (src[0] - 0.1f32.tanh()).abs() < 0.000001 && src[299] == 0.0
+        // At and past the last centre: (10 + 20) * 300 / 24000 = 3/8 cycles.
+        assert (src[599] - 0.07371068f32.tanh()).abs() < 0.000001
+        assert (try harmonic_source(x, w, 0.0, voice.Noise.given([], Vec.filled<f32>(9, 0.0))?)).is_err()
+    }
+}
+
+test "seeded unvoiced noise uses one draw times the length of all nine weights" {
+    provide { std.tasks.PoolTasks } {
+        let hz = Vec.filled<f32>(137, 10.0)
+        let w = Vec.filled<f32>(9, 0.0)
+        w[0] = 3.0
+        w[8] = -4.0
+        let a = harmonic_source(hz, w, 0.0, voice.Noise.seeded(123))?
+        w[0] = 0.0
+        w[8] = 5.0
+        let b = harmonic_source(hz, w, 0.0, voice.Noise.seeded(123))?
+        assert a.len() == hz.len() * 300 && a == b
+        let power: f64 = 0.0
+        for v in a { power += v.to_f64() * v.to_f64() }
+        power /= a.len().to_f64()
+        // tanh of a normal with sigma 5/30 has mean square about 0.026.
+        assert power > 0.025 && power < 0.028
+        for t in 1..hz.len() { assert a[t * 300] != a[(t - 1) * 300] }
+    }
+}
