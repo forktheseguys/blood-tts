@@ -200,12 +200,35 @@ def clauses():
     print('Automatic clauses: marked long sentence only, identical splits for file, stream and thread counts')
 
 
+def interrupted_prepare():
+    # Model an interrupted atomic write without depending on signal timing.
+    old = sp.Popen(['true'])
+    assert old.wait() == 0
+    stem = '.speech.pack.blood-tmp-'
+    orphan = MODEL / f'{stem}{old.pid}-1'
+    orphan.write_bytes(b'partial')
+    live = MODEL / f'{stem}{os.getpid()}-2'
+    live.write_bytes(b'active')
+    other = MODEL / f'{stem}{old.pid}-3.keep'
+    other.touch()
+    link = MODEL / f'{stem}{old.pid}-4'
+    link.symlink_to(live.name)
+    writers = [sp.Popen([PROGRAM, '--prepare']) for _ in range(2)]
+    assert [p.wait(timeout=30) for p in writers] == [0, 0]
+    assert not orphan.exists() and live.read_bytes() == b'active'
+    assert other.is_file() and link.is_symlink()
+    for path in (live, other, link):
+        path.unlink()
+    print('Prepared: concurrent writers, abandoned staging file and live owner')
+
+
 def prepared(pcm):
     path = MODEL / 'speech.pack'
     assert not path.exists()
     text = json.loads(Path('tools/texts.json').read_text())['medium']
     before = run('--voice', 'Iris', text)
     assert run('--prepare', '--threads', '1') == b''
+    interrupted_prepare()
     assert path.is_file() and run(HELLO) == pcm
     for n in ('1', '4', '8'):
         assert run('--voice', 'Iris', '--threads', n, text) == before

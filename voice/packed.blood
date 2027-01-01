@@ -29,7 +29,22 @@ pub fn speech_image(folder: str) -> std.ReadMap needs { std.sys.Fs } fails { Mod
     move file
 }
 
-pub fn prepare_speech(folder: str, threads: u64) needs { std.sys.Fs, std.tasks.Tasks }
+// Blood stages atomic writes as .<leaf>.blood-tmp-<pid>-<nonce>. A
+// signal-zero probe also protects writers predating the publication lock.
+priv fn abandoned(name: str) -> bool needs { std.sys.Process } {
+    let prefix = ".speech.pack.blood-tmp-"
+    if !name.starts_with(prefix) { return false }
+    let suffix = name[prefix.len()..].clone()
+    let ids = suffix.split("-")
+    if ids.len() != 2 { return false }
+    let pid = std.num.parse_u64(ids[0]) ?? 0
+    let nonce = std.num.parse_u64(ids[1]) ?? 0
+    if pid == 0 || name != "$prefix$pid-$nonce" { return false }
+    std.sys.Process.kill(pid, 0) catch { std.os.Errno { code } => return code == std.os.ESRCH }
+    false
+}
+
+pub fn prepare_speech(folder: str, threads: u64) needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks }
     fails { ModelError, std.sys.IoError } {
     let t = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads)?
     let out = std.bytes.Bytes.zeroed(PACK_START + PACK_SIZE)
@@ -45,7 +60,15 @@ pub fn prepare_speech(folder: str, threads: u64) needs { std.sys.Fs, std.tasks.T
     }
     if at != out.len() { fail .Invalid("tile size") }
     check_image(out.view_of(), threads)?
-    std.sys.Fs.write_atomic("$folder/speech.pack", out.view_of())?
+    let path = "$folder/speech.pack"
+    let lock = std.sys.Fs.lock_path(path)?
+    defer lock.release()
+    for entry in move std.sys.Fs.list(folder)? {
+        if entry.kind is .File && abandoned(entry.name) {
+            std.sys.Fs.remove("$folder/${entry.name}")?
+        }
+    }
+    std.sys.Fs.write_atomic(path, out.view_of())?
 }
 
 // Validate the pinned file, not offsets or checksums supplied by a cache.

@@ -16,7 +16,7 @@ priv fn print_info(s: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError
 }
 
 priv fn run(args: Vec<str>) -> u8
-    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
     fails { std.sys.IoError, voice.ModelError } {
     if args.len() == 1 && args[0] == "--version" { return print_info("blood-tts 0.1.0\n")? }
     if args.len() == 1 && args[0] == "--help" {

@@ -19,6 +19,9 @@ To do it manually run `out/blood-tts --model FOLDER --prepare`. The CLI uses thi
 and still checks the original weights. Regenerate a damaged or incompatible
 cache with the same command, or remove just `speech.pack` to opt out.
 Do not edit a mapped file in place. Preparation replaces the file atomically.
+An interruption can leave `.speech.pack.blood-tmp-<pid>-<nonce>` behind.
+The next preparation removes these files only for processes known to have
+exited. Leave the empty `.speech.pack.lock` in place: it coordinates writers.
 
 For the library, keep the mapping alive for as long as the model is in use:
 
