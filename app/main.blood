@@ -42,6 +42,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     }
     let folder = std.sys.Env.var_non_empty("BLOOD_TTS_MODEL") ?? "models/kitten"
     let prepare = false
+    let speech_options = false
     let list = false
     let options = true
     let output = ""
@@ -54,6 +55,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     while i < args.len() {
         let arg = args[i]
         i += 1
+        if options && arg is "--voice" | "--speed" | "--clauses" { speech_options = true }
         if options && arg == "--" { options = false }
         else if options && arg == "--prepare" { prepare = true }
         else if options && arg == "--voices" { list = true }
@@ -76,8 +78,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
             else if arg == "--clauses" {
                 clauses = std.num.parse_u64(value) ?? 0
                 if clauses != 2 && clauses != 3 { return error(2, "Use --clauses 2 or --clauses 3.") }
-            }
-            else {
+            } else {
                 let n = std.num.parse_u64(value) ?? 0
                 if n == 0 { return error(2, "Use a positive number of threads.") }
                 threads = n
@@ -88,7 +89,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
         }
     }
     if prepare {
-        if list || input is .Some(_) || !output.is_empty() { return usage() }
+        if speech_options || list || input is .Some(_) || !output.is_empty() { return usage() }
         voice.prepare_speech(folder, threads)?
         return 0
     }
@@ -218,7 +219,10 @@ pub fn main() -> u8 {
             }
             voice.ModelError.UnknownVoice(_) => error(1, "The selected voice is missing from the model.")
             voice.ModelError.Read(_) => error(1, "Cannot read the model; run sh tools/get-model.sh or select its folder with --model.")
-            voice.ModelError.Invalid(_) => error(1, "The model data is invalid; install the model in a fresh folder.")
+            voice.ModelError.Invalid(reason) => {
+                if reason == "speech.pack" { return error(1, "Invalid model cache; run --prepare again or remove speech.pack.") }
+                error(1, "The model data is invalid; install the model in a fresh folder.")
+            }
             voice.ModelError.MissingTensor(_) => error(1, "The model is missing required weights.")
             voice.BadNoise { .. } => error(1, "Cannot generate the speech waveform.")
         }

@@ -24,7 +24,7 @@ pub fn speech_image(folder: str) -> std.ReadMap needs { std.sys.Fs } fails { Mod
     }
     if file.len() == 0 {
         let _ = try file.close()
-        fail .Invalid(path.clone())
+        fail .Invalid("speech.pack")
     }
     move file
 }
@@ -51,13 +51,13 @@ pub fn prepare_speech(folder: str, threads: u64) needs { std.sys.Fs, std.tasks.T
 // Validate the pinned file, not offsets or checksums supplied by a cache.
 priv fn check_image(image: [u8], threads: u64) needs { std.tasks.Tasks } fails { ModelError } {
     if image.len() != PACK_START + PACK_SIZE || !std.bytes.eq(image[..PACK_HEADER.len()], PACK_HEADER) {
-        fail .Invalid("incompatible speech.pack")
+        fail .Invalid("speech.pack")
     }
     let checks = [0x597a35a2u32, 0x78863245, 0x451f0831, 0x2df01c4a, 0xfc129237,
         0x42095242, 0x2ab87818, 0xa6ade069, 0x5483cd75, 0xd73921ac,
         0x9e8c249d, 0xf9f25be5, 0x84777779, 0xd706605d, 0x24a99bc1,
         0x3b3e9894, 0xaecb0689]
-    check_blocks(image, checks, threads)?
+    check_blocks(image, checks, threads) catch { _ => fail .Invalid("speech.pack") }
 }
 
 priv fn check_blocks(bytes: [u8], checks: [u32], threads: u64) needs { std.tasks.Tasks } fails { ModelError } {

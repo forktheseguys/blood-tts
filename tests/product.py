@@ -29,7 +29,7 @@ def options():
     missing = dict(os.environ, BLOOD_TTS_MODEL='absent')
     help_text = run('--help', env=missing).decode()
     for flag in ('-o FILE', '--voice NAME', '--speed', '--threads', '--model', '--voices', '--help',
-                 '--version', '0.5', '24 kHz', 'little-endian', 'standard input', 'BLOOD_TTS_MODEL'):
+                 '--version', '--prepare', '--clauses', '0.5', '24 kHz', 'little-endian', 'standard input', 'BLOOD_TTS_MODEL'):
         assert flag in help_text, flag
     assert run('--version', env=missing).startswith(b'blood-tts 0.')
     assert 'model' in run(HELLO, status=1, env=missing).lower()
@@ -44,6 +44,10 @@ def options():
         assert 'speed' in error.lower() and '0.5' in error and '2' in error, error
     for args in (['--unknown'], ['--threads', '0'], ['--model'], ['-o'], ['--speed'], ['--voice']):
         run(*args, status=2)
+    for value in ('0', '1', '4', 'two'):
+        run('--clauses', value, HELLO, status=2)
+    for args in ([HELLO], ['--voices'], ['-o', '-'], ['--clauses', '2'], ['--speed', '1'], ['--voice', 'Iris']):
+        run('--prepare', *args, status=2)
     print('D9: model selection, help, version, ten voices, unknown voice and invalid rates')
 
 
@@ -158,6 +162,11 @@ def prepared(pcm):
     assert path.is_file() and run(HELLO) == pcm
     for n in ('1', '4', '8'):
         assert run('--voice', 'Iris', '--threads', n, text) == before
+    assert run('--clauses', '3', HELLO) == pcm
+    split = run('--voice', 'Iris', '--clauses', '2', text)
+    assert split != before and split == run('--voice', 'Iris', '--clauses', '2', data=text.encode())
+    run('--voice', 'Iris', '--clauses', '2', '-o', 'clauses.wav', text)
+    assert wav('clauses.wav') == split  # Both clauses are below the preview threshold.
     for offset in (0, path.stat().st_size // 2, path.stat().st_size - 1):
         with path.open('r+b') as f:
             f.seek(offset)
@@ -165,11 +174,15 @@ def prepared(pcm):
             f.seek(offset)
             f.write(bytes([b[0] ^ 1]))
             f.flush()
-            assert 'model' in run(HELLO, status=1).lower()
+            error = run(HELLO, status=1).lower()
+            assert 'model' in error and '--prepare' in error
             f.seek(offset)
             f.write(b)
+    with path.open('r+b') as f:
+        f.truncate(path.stat().st_size - 1)
+    assert '--prepare' in run(HELLO, status=1)
     path.write_bytes(b'')
-    run(HELLO, status=1)
+    assert '--prepare' in run(HELLO, status=1)
     assert run('--prepare') == b'' and run(HELLO) == pcm
     damage()  # A valid cache must not mask a damaged source.
     path.unlink()
