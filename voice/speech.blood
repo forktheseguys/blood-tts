@@ -39,6 +39,17 @@ priv fn sides(folder: str, threads: u64, image: [u8]) -> (voice.net.TextSide, vo
     needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
     // Unmap the checkpoint before faulting in the tiles to limit peak memory.
     let weights = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads, image.len() > 0)?
+    if image.len() > 0 && threads >= 4 && std.tasks.Tasks.width() >= 4 {
+        // Constructing descriptors reads only the checked checkpoint.
+        // Do not dereference any cached offsets until validation joins.
+        scope {
+            let job = fork { try pack_sides(weights, 1) }
+            let verified = try check_image(image, threads - 1)
+            let model = std.tasks.Task.join_ok(move job)
+            verified?
+            return model?
+        }
+    }
     if image.len() > 0 { check_image(image, threads)? }
     pack_sides(weights, threads)?
 }
