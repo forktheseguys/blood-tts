@@ -43,6 +43,7 @@ do
     cmp "$dest/$file" "$source_dir/$file"
 done
 cmp "$dest/english.lex" data/english.lex
+test ! -e "$dest/speech.pack"
 
 # The second run must use no source at all, but still install our lexicon.
 printf 'word\twɜrd\n' >"$tmp/repo/data/english.lex"

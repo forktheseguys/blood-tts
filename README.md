@@ -82,6 +82,7 @@ their SHA-256 sums and adds our English dictionary. The folder is
 For a local copy of the seven files, set `BLOOD_TTS_BASE_URL` to the
 absolute path of their folder. A damaged download stops the script. Remove
 the named file and run the script again.
+Once the program and model are both in place, the second script to run prepares `speech.pack` automatically.
 
 <a id="use-it"></a>
 

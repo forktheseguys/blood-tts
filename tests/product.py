@@ -153,6 +153,23 @@ def readme():
     return pcm
 
 
+def install_order(pcm):
+    # The README fetched the model first in a checkout with no program.
+    cache = MODEL / 'speech.pack'
+    assert cache.is_file() and run(HELLO) == pcm, 'build did not prepare the model'
+    # Now build before fetching, with no default model in sight.
+    saved = MODEL.rename('saved model')
+    sp.run(['sh', 'build.sh'], check=True)
+    assert not MODEL.exists()
+    other = Path('another model')
+    sp.run(['sh', 'tools/get-model.sh', other], check=True)
+    assert (other / 'speech.pack').is_file() and run('--model', other, HELLO) == pcm
+    assert not MODEL.exists()
+    saved.rename(MODEL)
+    cache.unlink()  # Exercise the original unpacked path too.
+    print('Automatic preparation: both install orders and a custom folder')
+
+
 def prepared(pcm):
     path = MODEL / 'speech.pack'
     assert not path.exists()
@@ -215,6 +232,7 @@ def main(work, source):
     os.environ['BLOOD_TTS_BASE_URL'] = 'file://' + str(Path(source).resolve())
     os.chdir(root)
     pcm = readme()
+    install_order(pcm)
     options()
     damage()
     input_output(pcm)

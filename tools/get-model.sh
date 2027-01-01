@@ -5,7 +5,8 @@ set -eu
 folder=${1:-models/kitten}
 revision=0843ae614780b04e4260c91b601e374c4b81250d
 base=${BLOOD_TTS_BASE_URL:-https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/$revision}
-lex=$(dirname "$0")/../data/english.lex
+root=$(dirname "$0")/..
+lex=$root/data/english.lex
 [ -s "$lex" ] || { echo "Missing required lexicon: $lex" >&2; exit 1; }
 part=
 trap 'if [ -n "$part" ]; then rm -f "$part"; fi' EXIT
@@ -50,3 +51,7 @@ part=$(mktemp "$folder/english.lex.part.XXXXXXXX")
 cp "$lex" "$part"
 mv "$part" "$folder/english.lex"
 part=
+
+if [ -x "$root/out/blood-tts" ]; then
+    "$root/out/blood-tts" --model "$folder" --prepare
+fi

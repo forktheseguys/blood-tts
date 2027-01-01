@@ -176,6 +176,7 @@ PY
         covered download "Download: all seven files" "O7 model download, damage and repeat installation"
         run product "$PY" -u tests/product.py "$work" "$MODEL"
         covered product 'README: installed pinned model' 'O7 README, download, build, WAV and stdin stream'
+        covered product 'Automatic preparation:' 'O7 both installation orders'
         covered product 'Built and ran example: examples/speak.blood' 'O7 library example and session'
         covered product 'D9: model selection' 'O7 help, version, voices and speed errors'
         covered product 'D9: single-bit damage' 'O7 damaged and incomplete models'
