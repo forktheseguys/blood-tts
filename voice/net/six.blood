@@ -7,22 +7,25 @@ priv fn projection_rows(rows: u64, width: u64, threads: u64) -> u64 needs { std.
 }
 
 priv fn project_rows(f: Filter, x: [f32], win: Window, first: u64, mut dst: [f32], stop: voice.Stop, image: [u8]) {
-    if f.inputs < 768 || f.inputs % 4 != 0 || f.outputs % 16 != 0 || dst.len() < 6 * f.outputs {
+    if f.inputs < 768 || f.inputs % 4 != 0 || f.outputs % 16 != 0 || dst.len() == f.outputs {
         evaluate_rows(f, x, win, first, mut dst, stop, image)
         return
     }
     let input = Vec.filled<f32>(8 * f.inputs, 0.0)
+    let rows = dst.len() / f.outputs
     let t: u64 = 0
-    while (t + 6) * f.outputs <= dst.len() {
+    while t < rows {
         if stop.requested() { return }
         let at = (first + t) * f.inputs
-        for i in 0..f.inputs {
-            for k in 0..6 { input[i * 8 + k] = x[at + k * f.inputs + i] }
+        let count = std.num.min(rows - t, 6u64)
+        for k in 0..count {
+            let start = at + k * f.inputs
+            let row = x[start..start + f.inputs]
+            for i in 0..f.inputs { input[i * 8 + k] = row[i] }
         }
         six(f, input, mut dst[t * f.outputs..], stop, image)
         t += 6
     }
-    evaluate_rows(f, x, win, first + t, mut dst[t * f.outputs..], stop, image)
 }
 
 // Six independent output rows share each weight. Two input vectors and
@@ -102,10 +105,10 @@ priv fn six(f: Filter, x: [f32], mut dst: [f32], stop: voice.Stop, image: [u8]) 
             }
         }
         put(mut dst, o + 0 * c, 16, a0, b0, c0, d0)
-        put(mut dst, o + 1 * c, 16, a1, b1, c1, d1)
-        put(mut dst, o + 2 * c, 16, a2, b2, c2, d2)
-        put(mut dst, o + 3 * c, 16, a3, b3, c3, d3)
-        put(mut dst, o + 4 * c, 16, a4, b4, c4, d4)
-        put(mut dst, o + 5 * c, 16, a5, b5, c5, d5)
+        if dst.len() > 1 * c { put(mut dst, o + 1 * c, 16, a1, b1, c1, d1) }
+        if dst.len() > 2 * c { put(mut dst, o + 2 * c, 16, a2, b2, c2, d2) }
+        if dst.len() > 3 * c { put(mut dst, o + 3 * c, 16, a3, b3, c3, d3) }
+        if dst.len() > 4 * c { put(mut dst, o + 4 * c, 16, a4, b4, c4, d4) }
+        if dst.len() > 5 * c { put(mut dst, o + 5 * c, 16, a5, b5, c5, d5) }
     }
 }
