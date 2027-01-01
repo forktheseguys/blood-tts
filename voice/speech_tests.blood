@@ -27,7 +27,7 @@ test "first sentence: real English frontend and PyTorch token durations" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let tmp = speech_files()?
         defer tmp.close_quiet()
-        let m = Speech.open(tmp.path(), 8)?
+        let m = Speech.open(tmp.path(), 8, "", true)?
         let raw = std.sys.Fs.read("tests/first-sentence.json")?
         let cases = std.json.decode_bytes<Vec<SentenceCase>>(raw)?
         assert cases.len() == 20
@@ -96,6 +96,11 @@ priv fn check_opening(text: str)
             let style = m.styles.row(speaker.key, d.len())?
             let full = m.weights.render(plan, style, Noise.seeded(2718), 1)?
             let audio = finish_wave(full.clone(), d, speed)?
+            let gain = voice_gain(m, speaker.key)
+            let scale = gain ?? 0.0
+            assert scale > 0.0
+            let balanced = finish_wave(full.clone(), d, speed, Stop.new(), gain)?
+            assert balanced.len() == audio.len()
             let end = full.len() - (d[d.len() - 1] - 1) * 600
             let cut = end - audio.len()
             let peak: f64 = 0.0
@@ -121,7 +126,10 @@ priv fn check_opening(text: str)
                 continue
             }
             // Check the actual attack, not just the length of the result.
-            for i in first..first + 120 { assert audio[i - cut] == full[i] }
+            for i in first..first + 120 {
+                assert audio[i - cut] == full[i]
+                assert balanced[i - cut] == soft_peak(full[i] * scale)
+            }
             let clear = false
             let blocks = audio.len() / 120
             let pause = blocks
@@ -200,4 +208,19 @@ test "first sentence: retain one end frame and 10 ms before onset with 5 ms fade
         assert (y[y.len() - 1 - i] + 0.5 * gain).abs() < 0.0000001
     }
     assert y[120] == 0.001 && y[y.len() - 121] == -0.5
+}
+
+test "speech level: smooth symmetric ceiling after gain, never before it" {
+    for x in [0.0f32, 0.25, 0.9499, 0.95] { assert soft_peak(x) == x && soft_peak(-x) == -x }
+    let last = 0.95f32
+    for x in [0.9501f32, 0.96, 1.0, 1.1, 2.0, 4.0] {
+        let y = soft_peak(x)
+        assert y > last && y < 1.0 && y <= x && soft_peak(-x) == -y
+        last = y
+    }
+    assert (soft_peak(0.9501) - 0.9501).abs() < 0.000001
+    let signal = Vec.filled<f32>(1200, 1.25)
+    let limited = finish_wave(signal.clone(), [1, 1], 1.0, Stop.new(), .Some(0.5))?
+    let original = finish_wave(move signal, [1, 1], 1.0)?
+    assert limited[600] == 0.625 && original[600] == 1.0
 }

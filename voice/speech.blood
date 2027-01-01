@@ -4,6 +4,7 @@ namespace voice
 /// Loaded once for all utterances. No randomness or text state lives here.
 pub struct Speech {
     priv image: [u8]
+    priv own_level: bool
     priv lexicon: voice.text.Lexicon
     priv letters: voice.net.Letters
     priv vocab: Vocab
@@ -56,19 +57,19 @@ priv fn sides(folder: str, threads: u64, image: [u8]) -> (voice.net.TextSide, vo
 
 /// Pass the view of speech_image(folder) to borrow the prepared filters.
 /// Without a view, all weights are owned and packed from the checkpoint.
-pub fn Speech.open(folder: str, threads: u64, image: [u8] = "") -> Speech from { image }
+pub fn Speech.open(folder: str, threads: u64, image: [u8] = "", own_level: bool = false) -> Speech from { image }
     needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
     if threads <= 1 || std.tasks.Tasks.width() <= 1 {
         let (lexicon, letters, vocab, styles) = front(folder)?
         let (network, weights) = sides(folder, threads, image)?
-        return Speech { image, lexicon, letters, vocab, styles, network, weights }
+        return Speech { image, own_level, lexicon, letters, vocab, styles, network, weights }
     }
     scope {
         let job = fork { try front(folder) }
         let result = try sides(folder, threads - 1, image)
         let (lexicon, letters, vocab, styles) = std.tasks.Task.join_ok(move job)?
         let (network, weights) = result?
-        return Speech { image, lexicon, letters, vocab, styles, network, weights }
+        return Speech { image, own_level, lexicon, letters, vocab, styles, network, weights }
     }
 }
 
@@ -112,7 +113,7 @@ pub fn Speech.render(m: Speech, plan: Plan, key: str, speed: f32, threads: u64, 
     let style = m.styles.row(key, plan.durations.len())?
     let wave = m.weights.render(plan, style, Noise.seeded(2718), threads, stop, m.image)?
     stop.check()?
-    finish_wave(move wave, plan.durations, speed, stop)?
+    finish_wave(move wave, plan.durations, speed, stop, voice_gain(m, key))?
 }
 
 // KittenML leaves one frame of the end token.
@@ -121,20 +122,49 @@ priv fn wave_end(samples: u64, durations: [u64]) -> u64 {
 }
 
 priv fn finish_wave(move wave: Vec<f32>, durations: [u64], speed: f32,
-    stop: Stop = Stop.new()) -> Vec<f32> fails { ModelError } {
+    stop: Stop = Stop.new(), gain: Option<f32> = .None) -> Vec<f32> fails { ModelError } {
     if !speed.is_finite() || speed < 0.5 || speed > 2.0 { fail .Invalid("speed outside 0.5 to 2") }
     wave.truncate(wave_end(wave.len(), durations))
-    trim_wave(move wave, durations[0], stop)?
+    trim_wave(move wave, durations[0], stop, gain)?
 }
 
-priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop) -> Vec<f32> fails { ModelError } {
+// Measured on 30 sentences per speaker, not estimated from the current
+// utterance. The same key selects the gain for both sides of a splice.
+priv fn voice_gain(m: Speech, key: str) -> Option<f32> {
+    if m.own_level { return .None }
+    let scale: f32 = match key {
+        "eleanor" => 0.5599852
+        "martha" => 0.7475228
+        "serena" => 0.4887746
+        "iris" => 1.2763393
+        "grace" => 0.6715591
+        "edith" => 0.7382136
+        "otis" => 0.8862177
+        "vincent" => 0.7100042
+        "max" => 1.5801362
+        "danny" => 1.0149724
+        _ => 1.0
+    }
+    .Some(scale)
+}
+
+// Unit slope at the knee, approaching full scale without a hard corner.
+priv fn soft_peak(x: f32) -> f32 {
+    if x.abs() <= 0.95 { return x }
+    let y = 1.0 - 0.0025 / (x.abs() - 0.90)
+    if x < 0.0 { -y } else { y }
+}
+
+priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop, gain: Option<f32>) -> Vec<f32> fails { ModelError } {
     let peak: f32 = 0.0
     for i in 0..wave.len() {
         if i % 16384 == 0 { stop.check()? }
         if !wave[i].is_finite() { fail .Invalid("non-finite sample") }
-        wave[i] = std.num.clamp(wave[i], -1.0, 1.0)
         peak = std.num.max(peak, wave[i].abs())
     }
+    // Use the original PCM peak for trim only. A single over-range
+    // sample already clears the block threshold even at full scale.
+    peak = std.num.min(peak, 1.0)
     // Look back 450 ms (18 duration frames). A single 5 ms block above
     // -34 dB RMS may be the whole release of a consonant. Keep 10 ms before it.
     let onset = (std.num.max(first, 18) - 18) * 600
@@ -151,11 +181,18 @@ priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop) -> Vec<f32> fails
     }
     if onset + 120 > wave.len() { fail .Invalid("silent waveform") }
     let start = std.num.max(onset, 240) - 240
+    for i in start..wave.len() {
+        if i % 16384 == 0 { stop.check()? }
+        wave[i] = match gain {
+            .Some(scale) => soft_peak(wave[i] * scale)
+            .None => std.num.clamp(wave[i], -1.0, 1.0)
+        }
+    }
     let n = std.num.min(120u64, (wave.len() - start) / 8)
     for i in 0..n {
-        let gain = i.to_f32() / (n - 1).to_f32()
-        wave[start + i] *= gain
-        wave[wave.len() - 1 - i] *= gain
+        let fade = i.to_f32() / (n - 1).to_f32()
+        wave[start + i] *= fade
+        wave[wave.len() - 1 - i] *= fade
     }
     let keep = wave.len() - start
     let at: u64 = 0

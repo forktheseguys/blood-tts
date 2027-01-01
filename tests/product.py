@@ -29,7 +29,7 @@ def options():
     missing = dict(os.environ, BLOOD_TTS_MODEL='absent')
     help_text = run('--help', env=missing).decode()
     for flag in ('-o FILE', '--voice NAME', '--speed', '--threads', '--model', '--voices', '--help',
-                 '--version', '--prepare', '--clauses', '0.5', '24 kHz', 'little-endian', 'standard input', 'BLOOD_TTS_MODEL'):
+                 '--version', '--prepare', '--clauses', '--own-level', '0.5', '24 kHz', 'little-endian', 'standard input', 'BLOOD_TTS_MODEL'):
         assert flag in help_text, flag
     assert run('--version', env=missing).startswith(b'blood-tts 0.')
     assert 'model' in run(HELLO, status=1, env=missing).lower()
@@ -46,7 +46,7 @@ def options():
         run(*args, status=2)
     for value in ('0', '1', '4', 'two'):
         run('--clauses', value, HELLO, status=2)
-    for args in ([HELLO], ['--voices'], ['-o', '-'], ['--clauses', '2'], ['--speed', '1'], ['--voice', 'Iris']):
+    for args in ([HELLO], ['--voices'], ['-o', '-'], ['--own-level'], ['--clauses', '2'], ['--speed', '1'], ['--voice', 'Iris']):
         run('--prepare', *args, status=2)
     print('D9: model selection, help, version, ten voices, unknown voice and invalid rates')
 

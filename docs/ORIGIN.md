@@ -152,7 +152,7 @@ library (`Stdio`, `Bytes`, `Fs`). As in Blood's `defer` example, the writer
 opens the destination for truncation and closes it even on failure. This
 writes through symbolic links and works with `/dev/null` without a rename.
 The reader joins the project's sentence
-splitter, dictionary, BART, text and sound stages. The end trim, clipping,
+splitter, dictionary, BART, text and sound stages. The end trim, original clipping,
 120-sample fades and 3,600-sample gap follow KittenML's `KittenTTS2Tiny`
 `_chunk` and `generate` in `kittenml/kittentts2_tiny/model.py` with the
 file hashes recorded in `tests/fixtures.lock`. For each utterance we start
@@ -161,7 +161,8 @@ search from 450 ms before the start token ends and keep up to 240 samples (10 ms
 before the first 5 ms block above −34 dB RMS relative to peak. See
 [the opening-pause limits](READING.md#opening-pause). Tests compare
 the cut with the full decoder output across ten voices and three speeds.
-No listening was involved.
+No listening was involved. The [fixed gains and smooth peak limit](STREAM.md#voice-levels)
+are local additions, calibrated on this project’s audio tests.
 
 `tools/first-sentence.py` generated `tests/first-sentence.json` offline
 using KittenML's English front end and PyTorch float32 checkpoint. All

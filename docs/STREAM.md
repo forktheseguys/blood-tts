@@ -93,6 +93,43 @@ sh build.sh examples
 out/speak > speak.pcm
 ```
 
+## Voice levels
+
+Each voice has one fixed gain. Neither the text nor the volume of earlier
+samples changes it. Files, stream openings and continuations use the same
+value before fading or mixing. For the original levels and ±1 ceiling use
+`--own-level` or `voice.Speech.open(folder, threads, image.view_of(), true)`
+(pass `""` for the image without prepared filters).
+
+We read all [30 texts](../tests/audio.tsv) with **each** voice at speed 1,
+without extra clause breaks. Before conversion to PCM we measured the
+trimmed float samples without clipping. In each file we kept 5 ms blocks
+whose RMS exceeded −34 dB relative to that file's peak. We pooled their
+squared samples across the 30 files, then took the square root of the mean.
+RMS below is in dBFS; peak is an absolute amplitude, including the streamed
+openings. The last two columns were measured again on 16-bit output.
+
+| Voice | RMS before | Peak before | Gain | RMS after | Peak after |
+|---|---:|---:|---:|---:|---:|
+| Eleanor | -13.56 | 0.99965 | 0.5599852 | -18.60 | 0.55980 |
+| Martha | -16.07 | 0.73543 | 0.7475228 | -18.60 | 0.54976 |
+| Serena | -12.38 | 1.26969 | 0.4887746 | -18.60 | 0.62059 |
+| Iris | -20.72 | 0.67086 | 1.2763393 | -18.60 | 0.85623 |
+| Grace | -15.14 | 1.07372 | 0.6715591 | -18.60 | 0.72106 |
+| Edith | -15.96 | 0.94106 | 0.7382136 | -18.60 | 0.69469 |
+| Otis | -17.55 | 1.07063 | 0.8862177 | -18.60 | 0.94882 |
+| Vincent | -15.63 | 0.88272 | 0.7100042 | -18.60 | 0.62673 |
+| Max | -22.57 | 0.51603 | 1.5801362 | -18.60 | 0.81539 |
+| Danny | -18.73 | 0.75271 | 1.0149724 | -18.60 | 0.76397 |
+
+For voice RMS `R` in dBFS and peak `P`, the target cannot exceed
+`R + 20 log10(0.95 / P)`. Otis sets the lowest ceiling, −18.589 dBFS.
+Round down to −18.6 dBFS and use `10^((−18.6 − R) / 20)`. No measured
+peak needs limiting. For unseen material, magnitudes `x` above 0.95 pass
+through `1 − 0.0025 / (x − 0.90)` with the original sign. This joins the
+linear range with matching slope and tends to full scale. It never turns
+other samples down. Individual sentences can still differ in volume.
+
 ## The first sound
 
 Files always use the full model. Streams do too below 400 predicted
@@ -150,13 +187,13 @@ bytes with 1, 4 and 8 workers and on repeat.
 
 | Voice | Worst mel dB | RMS change dB | Largest jump ratio |
 |---|---:|---:|---:|
-| Eleanor | 1.8685 | −0.6394 to +1.0700 | 1.048 |
-| Iris | 1.9968 | −0.4382 to +0.8846 | 1.015 |
-| Martha | 1.4273 | −0.5313 to +0.3651 | 1.014 |
-| Max | 1.4710 | −1.0793 to +0.9559 | 1.111 |
-| Otis | 1.6989 | −0.2407 to +0.7594 | 1.077 |
+| Eleanor | 1.8695 | −0.6394 to +1.0700 | 1.048 |
+| Iris | 1.9965 | −0.4382 to +0.8846 | 1.014 |
+| Martha | 1.4281 | −0.5313 to +0.3651 | 1.014 |
+| Max | 1.4679 | −1.0793 to +0.9559 | 1.067 |
+| Otis | 1.7009 | −0.2407 to +0.7594 | 1.077 |
 
-Across 30 openings, median mean absolute log-mel difference was **1.2307 dB**.
+Across 30 openings, median mean absolute log-mel difference was **1.2310 dB**.
 Use the [study's filters and floor](WINDOWS.md) from sample zero through the
 fade. Compare the largest adjacent-sample step across the fade, including
 both edges, to the largest in the file's 40 ms centered on that fade. The

@@ -29,6 +29,7 @@ Read English text aloud to a file or pipe. Omit text to read UTF-8 from standard
 --clauses N     Split at clause marks into at most 2 or 3 parts. Changes pauses and melody.
 --prepare       Write speech.pack in the selected model folder and exit.
 --voice NAME    Name or description, ignoring case (default Eleanor).
+--own-level     Keep the original voice level instead of balancing voices.
 --voices        List the ten English voices and their descriptions.
 --speed X       Speech rate from 0.5 to 2 (default 1).
 --threads N     Worker limit, a positive integer (default 8).
@@ -42,6 +43,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     }
     let folder = std.sys.Env.var_non_empty("BLOOD_TTS_MODEL") ?? "models/kitten"
     let prepare = false
+    let own_level = false
     let speech_options = false
     let list = false
     let options = true
@@ -55,8 +57,9 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     while i < args.len() {
         let arg = args[i]
         i += 1
-        if options && arg is "--voice" | "--speed" | "--clauses" { speech_options = true }
+        if options && arg is "--voice" | "--speed" | "--clauses" | "--own-level" { speech_options = true }
         if options && arg == "--" { options = false }
+        else if options && arg == "--own-level" { own_level = true }
         else if options && arg == "--prepare" { prepare = true }
         else if options && arg == "--voices" { list = true }
         else if options && arg == "--speed" {
@@ -121,7 +124,7 @@ Example: blood-tts --voice Iris -o hello.wav "Hello there."
     }
     let image = voice.speech_image(folder)?
     defer { let _ = try image.close() }
-    let model = voice.Speech.open(folder, threads, image.view_of())?
+    let model = voice.Speech.open(folder, threads, image.view_of(), own_level)?
     if raw { return stream_speech(model, input, speaker.key, speed, threads, clauses)? }
     let parts = model.utterances(voice.text.sentences(input ?? ""), clauses)
     if parts.is_empty() { return error(2, "Provide some text to speak.") }

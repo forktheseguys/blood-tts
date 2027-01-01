@@ -117,6 +117,7 @@ printf '%s\n' 'Hello there.' | out/blood-tts > hello.pcm
 | --- | --- |
 | `-o FILE` | Write a complete WAV. Use `-` for a stream of raw samples. Both are mono, 24 kHz, signed 16-bit little-endian. |
 | `--voice NAME` | Use a name or full description from `--voices`, ignoring case. The default is Eleanor. |
+| `--own-level` | Keep each voice’s original volume instead of [balancing the ten voices](docs/STREAM.md#voice-levels). |
 | `--speed X` | From 0.5 to 2. Normal speed is 1. |
 | `--threads N` | Limit the number of workers. The default is 8. |
 | `--model FOLDER` | Look here instead of `BLOOD_TTS_MODEL` or, if that is unset, `models/kitten` in the current folder. |

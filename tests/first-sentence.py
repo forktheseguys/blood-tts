@@ -39,8 +39,11 @@ with wave.open(str(wav)) as f:
 x = np.frombuffer(pcm, '<i2').astype(float)
 # Eleanor's reference length and level: catch an untrimmed end token,
 # changed gain or loss of the sign bit, without pinning every float.
-assert len(x) == 22920 and 5100 < x.std() < 5300, (len(x), x.std())
+assert len(x) == 22920 and 2850 < x.std() < 2970, (len(x), x.std())
 assert x.min() < -10000 and x.max() > 10000
+own = np.frombuffer(run('--own-level', hello), '<i2').astype(float)
+assert len(own) == len(x) and 5100 < own.std() < 5300
+assert own.min() < -10000 and own.max() > 10000
 assert x[0] == x[-1] == 0
 assert run('--threads', '1', stdin=hello.encode(), workers='1') == pcm
 print('Hello there.: 24 kHz mono WAV, same bytes on stdin → raw')
@@ -71,6 +74,23 @@ faster = run('--speed', '2', hello)
 assert len(faster) < len(pcm) < len(slower)
 voices = run('--voices').decode().splitlines()
 assert len(voices) == 10
+# One fixed multiplier per key, including the preview, splice and suffix.
+# The two conversions to signed PCM each cost at most half a count.
+gains = dict(eleanor=.5599852, martha=.7475228, serena=.4887746, iris=1.2763393,
+             grace=.6715591, edith=.7382136, otis=.8862177, vincent=.7100042,
+             max=1.5801362, danny=1.0149724)
+medium = json.loads(Path('tools/texts.json').read_text())['medium']
+for row in voices:
+    name = row.split('\t')[0]
+    gain = gains[name.lower()]
+    for text in (hello, medium):
+        base = np.frombuffer(run('--voice', name, '--own-level', text), '<i2').astype(float)
+        output = np.frombuffer(run('--voice', name, text), '<i2').astype(float)
+        assert len(base) == len(output) and np.max(np.abs(output)) < 32767
+        linear = (np.abs(base) < 32767) & (np.abs(base * gain) < 31128)
+        assert linear.sum() > .99 * len(base)
+        assert np.max(np.abs(output[linear] - base[linear] * gain)) <= .51 * (1 + gain), name
+print('Fixed levels: 10 voices, short and streamed speech')
 # At half speed Grace used to leave over half a second of noise and silence.
 # Check the actual PCM on the same 5 ms grid as the full-wave comparisons.
 for row in voices:

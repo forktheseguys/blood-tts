@@ -156,7 +156,7 @@ pub fn Session.pull(s: Session, m: Speech) -> std.bytes.Bytes
     result?
 }
 
-/// Encode trimmed and clipped model samples for either raw output or WAV.
+/// Encode trimmed, level-adjusted samples for either raw output or WAV.
 pub fn append_pcm(mut bytes: std.bytes.Bytes, wave: [f32]) {
     for sample in wave {
         let v = (sample * 32767.0).round_ties_even().to_i32()

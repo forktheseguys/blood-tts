@@ -41,7 +41,7 @@ pub fn Session.proof(s: Session) -> std.bytes.Bytes {
 pub fn Session.cut(s: Session) -> u64 { s.stop.cut.load(.Relaxed) }
 pub fn Session.generated(s: Session) -> u64 { s.stop.generated.load(.Relaxed) }
 ''')
-    insert('voice/early.blood', 'let exact = finish_wave(move wave, rest.durations, t.speed, stop)?',
+    insert('voice/early.blood', 'let exact = finish_wave(move wave, rest.durations, t.speed, stop, voice_gain(m, t.key))?',
            '    append_pcm(mut t.proof, rest.overlap)\n    append_pcm(mut t.proof, exact)')
     insert('app/main.blood', 'if !spoke { return error(2, "Provide some text to speak.") }',
            '    std.sys.Stdio.write_out_no_sigpipe(session.proof().view_of())?')
