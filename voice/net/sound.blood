@@ -39,7 +39,7 @@ pub fn SoundSide.window(w: SoundSide, frames: SoundFrames, style: [f32], move no
             coarse.push(frames.coarse[j])
         }
     }
-    let y = w.wave(coarse, hz, style, move noise, threads, stop, image)?
+    let y = generate_until(w, coarse, hz, style, move noise, threads, stop, image, at / 300 + spans[selected].count)?
     y.view_of()[at..at + 300 * spans[selected].count].to_vec()
 }
 

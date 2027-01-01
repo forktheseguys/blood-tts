@@ -2,12 +2,9 @@
 namespace voice.net
 
 priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], style: [f32],
-    threads: u64, stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
+    threads: u64, stop: voice.Stop, image: [u8], keep: u64) -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
     stop.check()?
     let c = w.noise.outputs
-    let padded = upsample(w.up, x, threads, stop, image)
-    stop.check()?
-    let main = padded.view_of()[w.up.outputs / 2..]
     let y = if level == 0 {
         w.noise.conv(bins, 6, 3, 1, threads, stop, image)
     } else {
@@ -17,28 +14,39 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
     let right = snake_tiles(rows, c)
     let scratch = snake_tiles(rows, c)
     snake_stack(w.source, y, style, threads, stop, mut right, mut scratch, image)?
-    // Merge the source directly into the input for both branches. The
-    // second upsample reflects row 1 to the left of the first real row.
-    let n = work_rows(rows, threads)
-    parallel_rows(mut y, n * c) { job, mut dst =>
-        for r in 0..dst.len() / c {
-            if stop.requested() { return }
-            let t = job * n + r
-            let src = right[t / TILE_ROWS].data.view_of()
-            let base = if t < level { c } else { (t - level) * c }
-            for k in 0..c / 4 {
-                let v = load4(src, t % TILE_ROWS * c + 4 * k) + load4(main, base + 4 * k)
-                store4(v, mut dst, r * c + 4 * k)
-            }
+    // Shift the main view by one row on level 1, reflecting its second row
+    // into the discarded padding. Reuse this allocation for the result.
+    let main = upsample(w.up, x, threads, stop, image)
+    stop.check()?
+    let offset = w.up.outputs / 2 - level * c
+    if level == 1 { main.copy_within(offset, offset + 2 * c, c) }
+    let width = TILE_ROWS * c
+    let n = work_rows(right.len(), threads)
+    std.tasks.par_for_chunks_mut(mut right, n) { job, mut batch =>
+        for j in 0..batch.len() {
+            let start = offset + (job * n + j) * width
+            let end = start + batch[j].data.len()
+            save_tile(mut batch[j], main.view_of()[start..end], true, stop)
         }
     }
     stop.check()?
+    // Both branches start with the same values and moments.
     let left = snake_tiles(rows, c)
-    snake_stack(w.left, y, style, threads, stop, mut left, mut scratch, image)?
-    snake_stack(w.right, y, style, threads, stop, mut right, mut scratch, image)?
-    mix_tiles(left, right, mut y, c, if level == 0 { 0.1 } else { 0.01 }, threads, stop)
+    std.tasks.par_for_chunks_mut(mut left, n) { job, mut batch =>
+        for j in 0..batch.len() {
+            if stop.requested() { return }
+            let src = right[job * n + j]
+            let _ = std.slice.copy_from(mut batch[j].data, src.data.view_of())
+            let _ = std.slice.copy_from(mut batch[j].sum, src.sum.view_of())
+            let _ = std.slice.copy_from(mut batch[j].squares, src.squares.view_of())
+        }
+    }
+    run_stack(w.left, rows, style, threads, stop, mut left, mut scratch, image, keep)?
+    run_stack(w.right, rows, style, threads, stop, mut right, mut scratch, image, keep)?
+    main.truncate(keep * c)
+    mix_tiles(left, right, mut main, c, if level == 0 { 0.1 } else { 0.01 }, threads, stop)
     stop.check()?
-    y
+    main
 }
 
 // Keep the stack outputs tiled. Average once and apply the following
@@ -52,7 +60,8 @@ priv fn mix_tiles(a: [SnakeTile], b: [SnakeTile], mut y: Vec<f32>, c: u64, slope
             let t = job * n + j
             let x = a[t].data.view_of()
             let z = b[t].data.view_of()
-            for k in 0..x.len() / 4 {
+            let count = std.num.min(x.len(), dst.len() - j * width)
+            for k in 0..count / 4 {
                 if k % 4096 == 0 && stop.requested() { return }
                 let avg = (load4(x, k * 4) + load4(z, k * 4)) * splat(0.5)
                 let v = std.simd.f32x4.select(avg < splat(0.0), avg * splat(slope), avg)
@@ -65,6 +74,12 @@ priv fn mix_tiles(a: [SnakeTile], b: [SnakeTile], mut y: Vec<f32>, c: u64, slope
 /// Time-first 192-channel decoder features and matching pitch, at 80 Hz.
 pub fn SoundSide.wave(w: SoundSide, coarse: [f32], hz: [f32], style: [f32], move noise: voice.Noise,
     threads: u64, stop: voice.Stop = voice.Stop.new(), image: [u8] = "") -> Vec<f32>
+    needs { std.tasks.Tasks } fails { voice.ModelError, voice.BadNoise } {
+    generate_until(w, coarse, hz, style, move noise, threads, stop, image, hz.len())?
+}
+
+priv fn generate_until(w: SoundSide, coarse: [f32], hz: [f32], style: [f32], move noise: voice.Noise,
+    threads: u64, stop: voice.Stop, image: [u8], through: u64) -> Vec<f32>
     needs { std.tasks.Tasks } fails { voice.ModelError, voice.BadNoise } {
     if hz.len() == 0 || coarse.len() != 192 * hz.len() || style.len() != 256 || threads == 0 {
         fail .Invalid("generator dimensions")
@@ -79,8 +94,12 @@ pub fn SoundSide.wave(w: SoundSide, coarse: [f32], hz: [f32], style: [f32], move
         let v = load4(coarse, i * 4)
         store4(std.simd.f32x4.select(v < splat(0.0), v * splat(0.1), v), mut input, i * 4)
     }
-    let first = generator_level(w.levels[0], 0, move input, bins, style[..128], threads, stop, image)?
-    let second = generator_level(w.levels[1], 1, move first, bins, style[..128], threads, stop, image)?
+    let first = generator_level(w.levels[0], 0, move input, bins, style[..128], threads, stop, image, 10 * hz.len())?
+    // All probes contribute to every normalization. After the last one,
+    // sample N-1 needs bins through (N+9)/5 and the post filter reads three
+    // more rows. No later output can reach the requested span.
+    let keep = std.num.min(hz.len() * 60 + 1, through * 60 + 5)
+    let second = generator_level(w.levels[1], 1, move first, bins, style[..128], threads, stop, image, keep)?
     stop.check()?
     let y = w.post.conv(second, 1, 3, 1, threads, stop, image)
     let size = work_rows(y.len() / 22, threads)

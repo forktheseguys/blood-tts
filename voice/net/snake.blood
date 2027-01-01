@@ -26,27 +26,38 @@ priv fn snake_tiles(rows: u64, c: u64) -> Vec<SnakeTile> {
     tiles
 }
 
+@inline(always)
+priv fn wide(x: simd<f32, 4>, at: u64) -> simd<f64, 2> {
+    std.simd.f64x2.from_array([std.simd.f32x4.lane(x, at).to_f64(), std.simd.f32x4.lane(x, at + 1).to_f64()])
+}
+
+@overflow(wrap)
 priv fn save_tile(mut tile: SnakeTile, values: [f32], add: bool, stop: voice.Stop) {
     let c = tile.sum.len()
+    let data = tile.data.view_of_mut()
     for group in 0..c / 4 {
         if stop.requested() { return }
-        let sum: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
-        let squares: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+        let a = std.simd.f64x2.splat(0.0)
+        let b = a
+        let aa = a
+        let bb = b
         for row in 0..values.len() / c {
             let at = row * c + group * 4
             let x = load4(values, at)
-            if add { x += load4(tile.data, at) }
-            store4(x, mut tile.data, at)
-            for k in 0..4 {
-                let a = std.simd.f32x4.lane(x, k).to_f64()
-                sum[k] += a
-                squares[k] += a * a
-            }
+            if add { x += load4(data, at) }
+            store4(x, mut data, at)
+            let lo = wide(x, 0)
+            let hi = wide(x, 2)
+            a += lo
+            b += hi
+            // Squaring a finite f32 is exact in f64, even before addition.
+            aa = std.simd.f64x2.fma(lo, lo, aa)
+            bb = std.simd.f64x2.fma(hi, hi, bb)
         }
-        for k in 0..4 {
-            tile.sum[group * 4 + k] = sum[k]
-            tile.squares[group * 4 + k] = squares[k]
-        }
+        std.simd.f64x2.store_slice(a, mut tile.sum, group * 4)
+        std.simd.f64x2.store_slice(b, mut tile.sum, group * 4 + 2)
+        std.simd.f64x2.store_slice(aa, mut tile.squares, group * 4)
+        std.simd.f64x2.store_slice(bb, mut tile.squares, group * 4 + 2)
     }
 }
 
@@ -90,7 +101,7 @@ priv struct SnakeGroup {
 // A job normalizes just its rows and the convolution's left and right
 // margins. Missing margins at utterance boundaries remain zero padding.
 priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], style: [f32],
-    rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop, image: [u8] = "")
+    rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop, image: [u8], final_rows: u64)
     needs { std.tasks.Tasks } fails { voice.ModelError } {
     let c = layer.filter.inputs
     let stats = snake_stats(src, rows, c, stop)
@@ -107,8 +118,9 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
     }
     let pad = (layer.filter.kernel / 2) * dilation
     let win = Window { stride: 1, pad, dilation, reverse: false }
-    let n = work_rows(dst.len(), threads)
-    std.tasks.par_for_chunks_mut(mut dst, n) { job, mut batch =>
+    let tiles = if final_rows == 0 { dst.len() } else { (final_rows + TILE_ROWS - 1) / TILE_ROWS }
+    let n = work_rows(tiles, threads)
+    std.tasks.par_for_chunks_mut(mut dst[..tiles], n) { job, mut batch =>
         let z = Vec.filled<f32>((TILE_ROWS + 2 * pad) * c, 0.0)
         let y = Vec.filled<f32>(TILE_ROWS * c, 0.0)
         for b in 0..batch.len() {
@@ -132,7 +144,16 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
             }
             evaluate_rows(layer.filter, z.view_of()[..(hi - lo) * c], win, start - lo,
                 mut y[..count], stop, image)
-            save_tile(mut batch[b], y.view_of()[..count], add, stop)
+            if final_rows == 0 {
+                save_tile(mut batch[b], y.view_of()[..count], add, stop)
+            } else {
+                // No subsequent normalization reads this stack's moments.
+                let residual = batch[b].data.view_of_mut()
+                for i in 0..count / 4 {
+                    if i % 4096 == 0 && stop.requested() { return }
+                    store4(load4(y, i * 4) + load4(residual, i * 4), mut residual, i * 4)
+                }
+            }
         }
     }
     stop.check()?
@@ -153,8 +174,15 @@ priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
             save_tile(mut batch[j], x[start..end], false, stop)
         }
     }
+    run_stack(layers, rows, style, threads, stop, mut a, mut b, image, 0)?
+}
+
+priv fn run_stack(layers: [SnakeStep], rows: u64, style: [f32], threads: u64,
+    stop: voice.Stop, mut a: [SnakeTile], mut b: [SnakeTile], image: [u8], keep: u64)
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
     for j in 0..3 {
-        snake_layer(layers[2 * j], a, mut b, style, rows, 1 + 2 * j, false, threads, stop, image)?
-        snake_layer(layers[2 * j + 1], b, mut a, style, rows, 1, true, threads, stop, image)?
+        snake_layer(layers[2 * j], a, mut b, style, rows, 1 + 2 * j, false, threads, stop, image, 0)?
+        snake_layer(layers[2 * j + 1], b, mut a, style, rows, 1, true, threads, stop, image,
+            if j == 2 { keep } else { 0 })?
     }
 }

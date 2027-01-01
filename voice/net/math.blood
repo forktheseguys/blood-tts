@@ -48,7 +48,7 @@ pub fn sigmoid4(x: simd<f32, 4>) -> simd<f32, 4> {
 
 @inline(always)
 pub fn tanh4(x: simd<f32, 4>) -> simd<f32, 4> {
-    let a = exp_range(splat(-2.0) * std.simd.f32x4.abs(x))
+    let a = exp_range(splat(-2.0) * abs4(x))
     let y = (splat(1.0) - a) / (splat(1.0) + a)
     std.simd.f32x4.select(x < splat(0.0), splat(0.0) - y, y)
 }
@@ -66,19 +66,26 @@ pub fn gelu4(x: simd<f32, 4>) -> simd<f32, 4> {
     madd(e, h, h)
 }
 
+// Keep the range reduction in the vector loop, including in snake.
+@inline(always)
+priv fn abs4(x: simd<f32, 4>) -> simd<f32, 4> {
+    std.simd.f32x4.select(x < splat(0.0), splat(0.0) - x, x)
+}
+
 // Subtract a multiple of 2 pi with two fused steps. The rounded quotient
 // can be one bin off at high frequencies; folding also handles that overlap.
 @inline(always)
 priv fn trig4(x: simd<f32, 4>, cosine: bool) -> simd<f32, 4> {
-    if std.simd.f32x4.reduce_max(std.simd.f32x4.abs(x)) > 10000000.0 {
+    if std.simd.boolx4.bitmask(abs4(x) > splat(10000000.0)) != 0 {
         let v = std.simd.f32x4.to_array(x)
         if cosine { return std.simd.f32x4.from_array([v[0].cos(), v[1].cos(), v[2].cos(), v[3].cos()]) }
         return std.simd.f32x4.from_array([v[0].sin(), v[1].sin(), v[2].sin(), v[3].sin()])
     }
     let q = nearest4(x * splat(0.15915494309))
     let r = madd(q, splat(0.00000017484556), madd(q, splat(-6.2831854820251465), x))
-    let a = std.simd.f32x4.abs(r)
-    let z = std.simd.f32x4.min(a, splat(3.14159265359) - a)
+    let a = abs4(r)
+    let folded = splat(3.14159265359) - a
+    let z = std.simd.f32x4.select(a < folded, a, folded)
     let s = z * z
     if cosine {
         let p = madd(splat(1.0 / 479001600.0), s, splat(-1.0 / 3628800.0))
