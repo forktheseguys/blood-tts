@@ -45,7 +45,7 @@ pub fn Session.generated(s: Session) -> u64 { s.stop.generated.load(.Relaxed) }
            '    append_pcm(mut t.proof, rest.overlap)\n    append_pcm(mut t.proof, exact)')
     insert('app/main.blood', 'if !spoke { return error(2, "Provide some text to speak.") }',
            '    std.sys.Stdio.write_out_no_sigpipe(session.proof().view_of())?')
-    insert('voice/speech.blood', 'let start = std.num.max(onset, 480) - 480', '    stop.cut.store(start, .Relaxed)')
+    insert('voice/speech.blood', 'let start = std.num.max(onset, 240) - 240', '    stop.cut.store(start, .Relaxed)')
     insert('voice/net/generator.blood', 'let source = harmonic_source(hz, w.source, w.bias, move noise, stop, threads)?',
            '    stop.record(hz.len())')
     insert('app/main.blood', 'std.sys.Stdio.write_out_no_sigpipe(bytes.view_of())?',
@@ -94,7 +94,7 @@ def verify(trace, label, wav=None, speed=1.0):
     if speed == 1:
         first = 68 + total // 16
         probes = min(24, max(16, total // 40))
-        width = min(16, max(6, total // 100))
+        width = min(16, max(5, total // 100))
         if total <= 560:
             assert partial <= 200, label
     else:

@@ -139,7 +139,7 @@ def readme():
     for flag in ('--help', '--version', '--voices'):
         assert run(flag) in shown, flag
     pcm = wav('hello.wav')
-    assert len(pcm) == 23160 * 2 and Path('hello.pcm').read_bytes() == pcm
+    assert len(pcm) == 22920 * 2 and Path('hello.pcm').read_bytes() == pcm
     assert wav('train.wav') == run('--voice', 'Iris', '--speed', '1.1', 'The next train leaves at 3:45pm.')
     print('README: installed pinned model, built program and ran commands; WAV and stdin stream agree')
     examples = sorted(path for path in Path('examples').rglob('*') if path.is_file())

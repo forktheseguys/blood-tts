@@ -114,7 +114,7 @@ priv fn check_opening(text: str)
                 }
             }
             assert first < end
-            let expected: u64 = if first < 480 { 0 } else { first - 480 }
+            let expected: u64 = if first < 240 { 0 } else { first - 240 }
             if cut != expected {
                 std.sys.Stdio.eprintln("${speaker.key} $speed $text cut $cut, expected $expected, first -34 dB block $first")
                 wrong += 1
@@ -172,9 +172,9 @@ test "first sentence: search from 450 ms before the start token ends, with the f
     for i in 2400..2520 { x[i] = 0.02 }
     for i in 9000..18000 { x[i] = 1.0 }
     let y = finish_wave(x.clone(), [22, 7, 1], 0.5)?
-    assert y.len() == 18000 - 1920 && y[480] == 0.02
+    assert y.len() == 18000 - 2160 && y[240] == 0.02
     let z = finish_wave(move x, [18, 11, 1], 1.6)?
-    assert z.len() == 18000 - 1800 && z[480] == 0.2
+    assert z.len() == 18000 - 2040 && z[240] == 0.2
 }
 
 test "first sentence: keep a single isolated block above -34 dB, not subthreshold noise" {
@@ -182,18 +182,18 @@ test "first sentence: keep a single isolated block above -34 dB, not subthreshol
     for i in 1800..1920 { x[i] = 0.02 }
     for i in 6600..8400 { x[i] = -1.0 }
     let y = finish_wave(x.clone(), [6, 7, 1], 1.0)?
-    assert y.len() == 8400 - 1320 && y[480] == 0.02
+    assert y.len() == 8400 - 1560 && y[240] == 0.02
     x[250] = 0.5
     let early = finish_wave(move x, [6, 7, 1], 2.0)?
     assert early.len() == 8400 && early[250] == 0.5
 }
 
-test "first sentence: retain one end frame and 20 ms before onset with 5 ms fades" {
+test "first sentence: retain one end frame and 10 ms before onset with 5 ms fades" {
     let input = Vec.filled<f32>(3600, 0.001)
     input[1000] = 2.0
     for i in 2000..3600 { input[i] = -0.5 }
     let y = finish_wave(move input, [1, 3], 1.0)?
-    assert y.len() == 3600 - 1200 - 480 && y[520] == 1.0
+    assert y.len() == 3600 - 1200 - 720 && y[280] == 1.0
     for i in 0..120 {
         let gain = i.to_f32() / 119.0
         assert (y[i] - 0.001 * gain).abs() < 0.0000001

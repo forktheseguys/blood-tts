@@ -31,12 +31,17 @@ def trace(work, blood):
     append(tensors, 'Tensors { index,', ' sealed: std.sync.Atomic.new(false),')
     append(tensors, 'pub fn Tensors.f32(t: Tensors, name: str) -> [f32] fails { ModelError } {',
            '\n    if t.sealed.load(.Acquire) { fail .Invalid("weights read after load") }')
-    append('voice/speech.blood', 'let (network, sound) = pack_sides(weights, threads)?',
-           '\n    weights.sealed.store(true, .Release)')
+    append('voice/packed.blood', 'pub fn Tensors.tile_offset(t: Tensors, name: str, dims: [u64]) -> u64 fails { ModelError } {',
+           '\n    if t.sealed.load(.Acquire) { fail .Invalid("tile read after load") }')
+    append('voice/speech.blood', 'priv fn pack_sides(weights: Tensors, threads: u64) -> (voice.net.TextSide, voice.net.SoundSide)\n'
+           '    needs { std.tasks.Tasks } fails { ModelError } {', '\n    defer weights.sealed.store(true, .Release)')
     sp.run([blood, 'build', 'app.main', '-o', work / 'trace'], check=True, cwd=root)
     text = TEXTS['medium'] + ' ' + TEXTS['short']
-    result = sp.run([work / 'trace', '--voice', 'iris', text], capture_output=True)
-    assert result.returncode == 0 and result.stdout, result.stderr
+    (work / 'model' / 'speech.pack').unlink(missing_ok=True)
+    cmd = [work / 'trace', '--voice', 'iris', text]
+    plain = sp.check_output(cmd)
+    sp.run([work / 'trace', '--prepare'], check=True)
+    assert plain and sp.check_output(cmd) == plain
     print('No checkpoint reads on preview, continuation or next sentence')
 
 

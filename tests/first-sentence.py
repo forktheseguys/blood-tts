@@ -39,7 +39,7 @@ with wave.open(str(wav)) as f:
 x = np.frombuffer(pcm, '<i2').astype(float)
 # Eleanor's reference length and level: catch an untrimmed end token,
 # changed gain or loss of the sign bit, without pinning every float.
-assert len(x) == 23160 and 5100 < x.std() < 5300, (len(x), x.std())
+assert len(x) == 22920 and 5100 < x.std() < 5300, (len(x), x.std())
 assert x.min() < -10000 and x.max() > 10000
 assert x[0] == x[-1] == 0
 assert run('--threads', '1', stdin=hello.encode(), workers='1') == pcm
@@ -54,13 +54,13 @@ assert link.is_symlink() and target.read_bytes() == wav.read_bytes()
 assert not run(hello, '-o', os.devnull)
 print('WAV output: existing link and null device')
 
-# Four full blocks of lead-in before the first block over -34 dB RMS.
+# Two full blocks of lead-in before the first block over -34 dB RMS.
 def first_block(samples):
     power = np.mean(samples.reshape(-1, 120) ** 2, axis=1)
     return np.flatnonzero(power > np.max(samples ** 2) * 10 ** (-34 / 10))[0]
 
 
-assert first_block(x) == 4
+assert first_block(x) == 2
 assert run('-o', '-', '--threads', '4', hello, workers='4') == pcm
 assert run('--voice', 'eLeAnor', '--speed', '1', '--threads', '8', hello) == pcm
 assert run('--', hello) == pcm
@@ -77,7 +77,7 @@ for row in voices:
     voice = row.split('\t')[0]
     recipe = run('--voice', voice, '--speed', '0.5', 'The recipe needs 250 g of flour and 3 eggs.')
     samples = np.frombuffer(recipe, '<i2').astype(float)
-    assert first_block(samples) == 4, (voice, first_block(samples))
+    assert first_block(samples) == 2, (voice, first_block(samples))
 print('Opening pause: 10 voices at half speed')
 
 # Measure clear speech separately: a single soft block can precede a gap.

@@ -136,7 +136,7 @@ priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop) -> Vec<f32> fails
         peak = std.num.max(peak, wave[i].abs())
     }
     // Look back 450 ms (18 duration frames). A single 5 ms block above
-    // -34 dB RMS may be the whole release of a consonant. Keep 20 ms before it.
+    // -34 dB RMS may be the whole release of a consonant. Keep 10 ms before it.
     let onset = (std.num.max(first, 18) - 18) * 600
     let threshold = 120.0 * 0.0003981071705534972 * peak.to_f64() * peak.to_f64()
     while onset + 120 <= wave.len() {
@@ -150,7 +150,7 @@ priv fn trim_wave(move wave: Vec<f32>, first: u64, stop: Stop) -> Vec<f32> fails
         onset += 120
     }
     if onset + 120 > wave.len() { fail .Invalid("silent waveform") }
-    let start = std.num.max(onset, 480) - 480
+    let start = std.num.max(onset, 240) - 240
     let n = std.num.min(120u64, (wave.len() - start) / 8)
     for i in 0..n {
         let gain = i.to_f32() / (n - 1).to_f32()

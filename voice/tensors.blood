@@ -62,9 +62,10 @@ priv fn checkpoint(path: str, threads: u64, mapped: bool = false) -> Tensors
         0x7d82d99b, 0xe0f96c58, 0xc194c77e, 0xf3ab6803, 0x89359b1e]
     if mapped && threads > 1 && std.tasks.Tasks.width() > 1 {
         scope {
-            let job = fork { try read_parameters(bytes) }
-            let verified = try check_blocks(bytes[62240..], checks, threads - 1)
-            let params = std.tasks.Task.join_ok(move job)
+            // Keep the tensor owner local so the load check can seal it with an atomic.
+            let job = fork { try check_blocks(bytes[62240..], checks, threads - 1) }
+            let params = try read_parameters(bytes)
+            let verified = std.tasks.Task.join_ok(move job)
             verified?
             return params?
         }

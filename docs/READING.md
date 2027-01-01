@@ -46,9 +46,9 @@ The sentence count in `tests/readings.tsv` is **before** short sentences join.
 The start token predicts where the first phoneme begins. We search from
 450 ms before the end of that token, or from the beginning of the sound
 if the token is shorter. We use 5 ms blocks (120 samples) aligned to the
-original waveform. The file starts 20 ms before the first block whose RMS
+original waveform. Files and streams start 10 ms before the first block whose RMS
 exceeds −34 dB relative to the utterance peak, or at the beginning if
-there is less than 20 ms to keep.
+there is less than 10 ms to keep. Both ends have 5 ms fades.
 
 A single block counts: the burst at the start of “Quietly” or “Twelve”
 can be followed by a gap. This also keeps some soft sound before clear

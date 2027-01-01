@@ -157,7 +157,7 @@ splitter, dictionary, BART, text and sound stages. The end trim, clipping,
 `_chunk` and `generate` in `kittenml/kittentts2_tiny/model.py` with the
 file hashes recorded in `tests/fixtures.lock`. For each utterance we start
 with seed 2718. The task’s KittenML study supplies the opening rule:
-search from 450 ms before the start token ends and keep up to 480 samples
+search from 450 ms before the start token ends and keep up to 240 samples (10 ms)
 before the first 5 ms block above −34 dB RMS relative to peak. See
 [the opening-pause limits](READING.md#opening-pause). Tests compare
 the cut with the full decoder output across ten voices and three speeds.

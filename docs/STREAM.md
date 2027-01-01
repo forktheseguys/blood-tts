@@ -103,7 +103,7 @@ quotient down and clamp the probe count and width to the ranges shown:
 
 | Speed | Opening (frames) | Probes | Width (frames) |
 |---|---:|---:|---:|
-| 1 | `68 + F/16` | `F/40`, 16–24 | `F/100`, 6–16 |
+| 1 | `68 + F/16` | `F/40`, 16–24 | `F/100`, 5–16 |
 | below 1 | `64 + 3F/10` | `F/40`, 12–24 | 16 |
 | above 1 | `80 + F/5` | `F/40`, 12–24 | 16 |
 
@@ -112,7 +112,7 @@ are evenly spaced, including the first and last possible positions in the
 remaining input. Both pitch and the 192 features follow those positions.
 Each layer normalizes the joined sequence normally. No saved statistics.
 
-Only the opening plays. Trim relative to its own peak, with the same 20 ms
+Only the opening plays. Trim relative to its own peak, with the same 10 ms
 lead-in as for a file. Discard the last 50 ms next to the probes and keep
 another 30 ms (720 samples) for a linear crossfade. Once the caller has
 pulled the unmixed prefix, the next pull runs the full generator on the
@@ -129,7 +129,7 @@ file's at those positions. The session releases pending frames on completion,
 restart, cancel or close.
 
 The [original study](WINDOWS.md) used 16-frame probes. At normal speed the
-new pass takes 189 frames at the 400-frame boundary, and **199 of 560**
+new pass takes 173 frames at the 400-frame boundary, and **183 of 560**
 at seven seconds before trimming. More context matters for repeated sounds.
 On the 350-symbol case below, keeping the probes fixed at 16 × 6 cost
 3.5923 dB log-mel. Growing them to 24 × 16 brought that down to 1.8412 dB.
@@ -142,25 +142,25 @@ normal speed, including for quiet attacks below speed 1.
 `sh checks/early-sound.sh check` compares actual 16-bit streams with WAVs
 at normal speed. The [six sentences](../tests/early.py) include the medium
 and long baseline texts. A disposable build counts frames entering the
-generator at every stdout delivery. On Eleanor's 5.97 s weather forecast
-with the shorter opening, the first 4,800 bytes came after **196 of 520**
+generator at every stdout delivery. On Eleanor's 5.96 s weather forecast
+with the shorter opening, the first 4,800 bytes came after **180 of 520**
 frames' worth of work, including probes. Only later did the counter rise
-to 716 (196 + 520). The uninstrumented command produced those same stream
+to 700 (180 + 520). The uninstrumented command produced those same stream
 bytes with 1, 4 and 8 workers and on repeat.
 
 | Voice | Worst mel dB | RMS change dB | Largest jump ratio |
 |---|---:|---:|---:|
-| Eleanor | 1.7772 | −0.4426 to +1.1341 | 1.053 |
-| Iris | 1.8587 | −0.3679 to +0.7255 | 1.009 |
-| Martha | 1.3451 | −0.4123 to +0.3604 | 1.027 |
-| Max | 1.3631 | −0.9268 to +0.8058 | 1.222 |
-| Otis | 1.5305 | −0.2622 to +0.7492 | 1.057 |
+| Eleanor | 1.8685 | −0.6394 to +1.0700 | 1.048 |
+| Iris | 1.9968 | −0.4382 to +0.8846 | 1.015 |
+| Martha | 1.4273 | −0.5313 to +0.3651 | 1.014 |
+| Max | 1.4710 | −1.0793 to +0.9559 | 1.111 |
+| Otis | 1.6989 | −0.2407 to +0.7594 | 1.077 |
 
-Across 30 openings, median mean absolute log-mel difference was **1.1702 dB**.
+Across 30 openings, median mean absolute log-mel difference was **1.2307 dB**.
 Use the [study's filters and floor](WINDOWS.md) from sample zero through the
 fade. Compare the largest adjacent-sample step across the fade, including
 both edges, to the largest in the file's 40 ms centered on that fade. The
-largest opening peak relative to the whole file was +0.436 dB. All 30
+largest opening peak relative to the whole file was +0.603 dB. All 30
 suffixes matched exactly at the corresponding positions in the file.
 
 The queue budget starts at the first sample above 1% of the stream peak

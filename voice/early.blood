@@ -24,7 +24,7 @@ priv fn windows(total: u64, first: u64, speed: f32) -> Vec<voice.net.SoundSpan> 
     // Sample more of the level distribution on longer inputs. A sparse
     // preview can move a quiet attack across the opening trim threshold.
     let probes = std.num.clamp(total / 40, if speed == 1.0 { 16u64 } else { 12u64 }, 24)
-    let width = if speed == 1.0 { std.num.clamp(total / 100, 6u64, 16) } else { 16u64 }
+    let width = if speed == 1.0 { std.num.clamp(total / 100, 5u64, 16) } else { 16u64 }
     let intervals = probes - 1
     for i in 0..probes {
         let start = first + (i * (total - first - width) + intervals / 2) / intervals

@@ -57,14 +57,14 @@ test "early: window budget covers the pause and grows with generator work" {
     for speed in [0.5f32, 1.0, 2.0] {
         for total in [400u64, 402, 520, 560, 640, 800, 1280, 1640, 3000, 6000] {
             let first = prefix_frames(total, speed)
-            if speed == 1.0 { assert first >= 68 + total / 16 }
+            if speed == 1.0 { assert first == 68 + total / 16 }
             else { assert first >= 80 + total / 5 }
             let spans = windows(total, first, speed)
             let probes = spans.len() - 1
             assert 12 <= probes && probes <= 24 && spans[0].start == 0 && spans[0].count == first
             let width = spans[1].count
             if speed == 1.0 {
-                assert probes >= 16 && width >= 6 && width <= 16
+                assert probes == std.num.clamp(total / 40, 16u64, 24) && width == std.num.clamp(total / 100, 5u64, 16)
                 if total <= 560 { assert first + probes * width <= 200 }
             } else { assert width == 16 }
             assert first + probes * width < total
