@@ -149,6 +149,34 @@ def readme():
     return pcm
 
 
+def prepared(pcm):
+    path = MODEL / 'speech.pack'
+    assert not path.exists()
+    text = json.loads(Path('tools/texts.json').read_text())['medium']
+    before = run('--voice', 'Iris', text)
+    assert run('--prepare', '--threads', '1') == b''
+    assert path.is_file() and run(HELLO) == pcm
+    for n in ('1', '4', '8'):
+        assert run('--voice', 'Iris', '--threads', n, text) == before
+    for offset in (0, path.stat().st_size // 2, path.stat().st_size - 1):
+        with path.open('r+b') as f:
+            f.seek(offset)
+            b = f.read(1)
+            f.seek(offset)
+            f.write(bytes([b[0] ^ 1]))
+            f.flush()
+            assert 'model' in run(HELLO, status=1).lower()
+            f.seek(offset)
+            f.write(b)
+    path.write_bytes(b'')
+    run(HELLO, status=1)
+    assert run('--prepare') == b'' and run(HELLO) == pcm
+    damage()  # A valid cache must not mask a damaged source.
+    path.unlink()
+    assert run(HELLO) == pcm
+    print('Prepared: identical streams, thread limits, cache and source damage, fallback')
+
+
 def offline(pcm):
     profile = '(version 1)(allow default)(deny network*)'
     p = sp.run(['/usr/bin/sandbox-exec', '-p', profile, PROGRAM, '-o', 'offline.wav', HELLO],
@@ -178,6 +206,7 @@ def main(work, source):
     damage()
     input_output(pcm)
     offline(pcm)
+    prepared(pcm)
 
 
 if __name__ == '__main__':

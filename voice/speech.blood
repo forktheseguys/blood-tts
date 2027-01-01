@@ -3,6 +3,7 @@ namespace voice
 
 /// Loaded once for all utterances. No randomness or text state lives here.
 pub struct Speech {
+    priv image: [u8]
     priv lexicon: voice.text.Lexicon
     priv letters: voice.net.Letters
     priv vocab: Vocab
@@ -21,8 +22,8 @@ priv fn check_file(path: str, crc: u32) needs { std.sys.Fs } fails { ModelError 
     if std.hash.crc32(file.view_of()) != crc { fail .Invalid(path.clone()) }
 }
 
-pub fn Speech.open(folder: str, threads: u64) -> Speech
-    needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
+priv fn front(folder: str) -> (voice.text.Lexicon, voice.net.Letters, Vocab, Styles)
+    needs { std.sys.Fs } fails { ModelError } {
     // Voices.open verifies config.json and Lexicon.open checks english.lex.
     check_file("$folder/vocab.json", 0x2501292a)?
     check_file("$folder/g2p/g2p_bart_en_us/config.json", 0xed9b00d3)?
@@ -31,13 +32,32 @@ pub fn Speech.open(folder: str, threads: u64) -> Speech
     check_file("$folder/voices_en.npz", 0xab927615)?
     let lexicon = voice.text.Lexicon.open("$folder/english.lex")?
     let letters = voice.net.Letters.new(Tensors.open("$folder/g2p/g2p_bart_en_us/model.safetensors")?)?
-    let weights = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads)?
-    let (network, sound) = pack_sides(weights, threads)?
-    Speech {
-        lexicon, letters, network
-        weights: move sound
-        vocab: Vocab.open("$folder/vocab.json")?
-        styles: Styles.open("$folder/voices_en.npz")?
+    (move lexicon, move letters, Vocab.open("$folder/vocab.json")?, Styles.open("$folder/voices_en.npz")?)
+}
+
+priv fn sides(folder: str, threads: u64, image: [u8]) -> (voice.net.TextSide, voice.net.SoundSide)
+    needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
+    // Unmap the checkpoint before faulting in the tiles to limit peak memory.
+    let weights = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads, image.len() > 0)?
+    if image.len() > 0 { check_image(image, threads)? }
+    pack_sides(weights, threads)?
+}
+
+/// Pass the view of speech_image(folder) to borrow the prepared filters.
+/// Without a view, all weights are owned and packed from the checkpoint.
+pub fn Speech.open(folder: str, threads: u64, image: [u8] = "") -> Speech from { image }
+    needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
+    if threads <= 1 || std.tasks.Tasks.width() <= 1 {
+        let (lexicon, letters, vocab, styles) = front(folder)?
+        let (network, weights) = sides(folder, threads, image)?
+        return Speech { image, lexicon, letters, vocab, styles, network, weights }
+    }
+    scope {
+        let job = fork { try front(folder) }
+        let result = try sides(folder, threads - 1, image)
+        let (lexicon, letters, vocab, styles) = std.tasks.Task.join_ok(move job)?
+        let (network, weights) = result?
+        return Speech { image, lexicon, letters, vocab, styles, network, weights }
     }
 }
 
@@ -72,14 +92,14 @@ pub fn Speech.plan(m: Speech, phones: str, key: str, speed: f32, threads: u64, s
     needs { std.tasks.Tasks } fails { ModelError } {
     let ids = m.vocab.ids(phones)
     let style = m.styles.row(key, ids.len())?
-    m.network.plan(ids, style, speed, threads, stop)?
+    m.network.plan(ids, style, speed, threads, stop, m.image)?
 }
 
 pub fn Speech.render(m: Speech, plan: Plan, key: str, speed: f32, threads: u64, stop: Stop = Stop.new()) -> Vec<f32>
     needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
     stop.check()?
     let style = m.styles.row(key, plan.durations.len())?
-    let wave = m.weights.render(plan, style, Noise.seeded(2718), threads, stop)?
+    let wave = m.weights.render(plan, style, Noise.seeded(2718), threads, stop, m.image)?
     stop.check()?
     finish_wave(move wave, plan.durations, speed, stop)?
 }

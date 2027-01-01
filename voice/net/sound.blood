@@ -3,10 +3,10 @@ namespace voice.net
 
 /// Full untrimmed 24 kHz mono sound. Pass a fresh Noise for each call.
 pub fn SoundSide.render(w: SoundSide, plan: voice.Plan, style: [f32], move noise: voice.Noise, threads: u64,
-    stop: voice.Stop = voice.Stop.new())
+    stop: voice.Stop = voice.Stop.new(), image: [u8] = "")
     -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError, voice.BadNoise } {
-    let frames = w.decode(plan, style, threads, stop)?
-    w.wave(frames.coarse, frames.f0, style, move noise, threads, stop)?
+    let frames = w.decode(plan, style, threads, stop, image)?
+    w.wave(frames.coarse, frames.f0, style, move noise, threads, stop, image)?
 }
 
 /// Start and length in 80 Hz frames. Spans may overlap or be out of order.
@@ -19,7 +19,7 @@ pub struct SoundSpan {
 /// Gather first, then compute phase and instance statistics once over the
 /// joined sequence. Return only the selected span, in samples.
 pub fn SoundSide.window(w: SoundSide, frames: SoundFrames, style: [f32], move noise: voice.Noise,
-    spans: [SoundSpan], selected: u64, threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+    spans: [SoundSpan], selected: u64, threads: u64, stop: voice.Stop = voice.Stop.new(), image: [u8] = "") -> Vec<f32>
     needs { std.tasks.Tasks } fails { voice.ModelError, voice.BadNoise } {
     let h = frames.f0.len()
     if frames.coarse.len() != h * 192 || selected >= spans.len() { fail .Invalid("sound window") }
@@ -39,7 +39,7 @@ pub fn SoundSide.window(w: SoundSide, frames: SoundFrames, style: [f32], move no
             coarse.push(frames.coarse[j])
         }
     }
-    let y = w.wave(coarse, hz, style, move noise, threads, stop)?
+    let y = w.wave(coarse, hz, style, move noise, threads, stop, image)?
     y.view_of()[at..at + 300 * spans[selected].count].to_vec()
 }
 

@@ -7,34 +7,47 @@ pub struct Filter {
     pub inputs: u64
     pub outputs: u64
     pub kernel: u64
-    priv data: Vec<f32>
+    priv offset: u64
+    priv data: Vec<u8>
     priv bias: Vec<f32>
+}
+
+// Packed weights use the same little-endian layout on disk and on heap.
+@inline(always)
+priv fn weights(f: Filter, image: [u8]) -> [u8] {
+    if f.data.is_empty() { return image[f.offset..f.offset + 4 * f.inputs * f.kernel * f.outputs] }
+    f.data.view_of()
+}
+
+@inline(always)
+priv fn weight4(data: [u8], at: u64) -> simd<f32, 4> {
+    std.simd.f32x4.load(data, at * 4)
 }
 
 priv fn storage(w: [f32], b: [f32], inputs: u64, kernel: u64) -> Filter {
     let outputs = w.len() / (inputs * kernel)
     let padded = (outputs + 15) / 16 * 16
-    let data = Vec.filled<f32>(padded * inputs * kernel, 0.0)
+    let data = Vec.filled<u8>(padded * inputs * kernel * 4, 0)
     let bias = Vec.filled<f32>(padded, 0.0)
     if b.len() > 0 { for o in 0..outputs { bias[o] = b[o] } }
-    Filter { inputs, outputs, kernel, data, bias }
+    Filter { inputs, outputs, kernel, data, bias, offset: 0 }
 }
 
 // A job starts at an output group boundary; all its stores are local.
 // Traverse the destination sequentially within each set of sixteen rows.
 @overflow(wrap)
 priv fn pack_groups(w: [f32], inputs: u64, outputs: u64, kernel: u64, reverse: bool,
-    first: u64, mut dst: [f32]) {
+    first: u64, mut dst: [u8]) {
     let width = inputs * kernel
     let at: u64 = 0
-    for group in 0..dst.len() / (16 * width) {
+    for group in 0..dst.len() / (64 * width) {
         let base = first + group * 16
         let lanes = std.num.min(16u64, outputs - base)
         for k in 0..kernel {
             for i in 0..inputs {
                 let offset = if reverse { (i * outputs + base) * kernel + k } else { base * width + i * kernel + k }
                 let stride = if reverse { kernel } else { width }
-                for j in 0..lanes { dst[at + j] = w[offset + j * stride] }
+                for j in 0..lanes { std.bytes.store_u32_le_slice(mut dst, (at + j) * 4, w[offset + j * stride].to_bits()) }
                 at += 16
             }
         }
@@ -46,7 +59,7 @@ priv fn prepare(w: [f32], b: [f32], inputs: u64, kernel: u64, threads: u64) -> F
     let outputs = f.outputs
     let groups = (outputs + 15) / 16
     let n = if w.len() < 65536 { groups } else { work_rows(groups, threads) }
-    parallel_rows(mut f.data, n * 16 * inputs * kernel) { job, mut dst =>
+    std.tasks.par_for_chunks_mut(mut f.data, n * 64 * inputs * kernel) { job, mut dst =>
         pack_groups(w, inputs, outputs, kernel, false, job * n * 16, mut dst)
     }
     f
@@ -66,7 +79,32 @@ pub fn Filter.transposed(w: [f32], b: [f32], inputs: u64, kernel: u64) -> Filter
     f
 }
 
-pub fn Filter.linear(f: Filter, x: [f32], threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+pub fn Filter.linear(f: Filter, x: [f32], threads: u64, stop: voice.Stop = voice.Stop.new(), image: [u8] = "") -> Vec<f32>
     needs { std.tasks.Tasks } {
-    f.conv(x, 1, 0, 1, threads, stop)
+    f.conv(x, 1, 0, 1, threads, stop, image)
+}
+
+// Called only for full-width matrices of the pinned checkpoint. The two
+// transposed convolutions use the same phase packing as the ordinary path.
+pub fn pack_tensor(t: voice.Tensors, key: str, threads: u64) -> Vec<u8>
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let shape = t.shape(key)?
+    let w = t.f32(key)?
+    if shape.len() == 2 { return Filter.new(w, [], shape[1], 1).data }
+    if shape.len() != 3 { fail .Invalid(key.clone()) }
+    if !key.ends_with(".weight_v") { return Filter.new(w, [], shape[1], shape[2]).data }
+    let prefix = key[..key.len() - 9]
+    let joined = folded(t, prefix, shape[0], shape[1], shape[2], threads)?
+    if prefix.starts_with("decoder.generator.ups.") {
+        return upsample_filter(joined, t.f32("$prefix.bias")?, shape[0], shape[2] / 2).data
+    }
+    Filter.new(joined, [], shape[1], shape[2]).data
+}
+
+priv fn image_filter(offset: u64, bias: [f32], inputs: u64, outputs: u64, kernel: u64) -> Filter {
+    let b = Vec.filled<f32>(outputs, 0.0)
+    if bias.len() > 0 {
+        for i in 0..outputs / bias.len() { let _ = std.slice.copy_from(mut b[i * bias.len()..], bias) }
+    }
+    Filter { inputs, outputs, kernel, offset, data: [], bias: move b }
 }

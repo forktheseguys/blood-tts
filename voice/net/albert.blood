@@ -13,6 +13,8 @@ priv struct Albert {
 
 priv fn dense(t: voice.Tensors, key: str, inputs: u64, outputs: u64, threads: u64)
     -> Filter needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let at = t.tile_offset("$key.weight", [outputs, inputs])?
+    if at != 0 { return image_filter(at, text_weight(t, "$key.bias", [outputs])?, inputs, outputs, 1) }
     prepare(text_weight(t, "$key.weight", [outputs, inputs])?,
         text_weight(t, "$key.bias", [outputs])?, inputs, 1, threads)
 }
@@ -44,19 +46,19 @@ priv fn load_albert(t: voice.Tensors, threads: u64) -> Albert needs { std.tasks.
 }
 
 priv fn encode_albert(a: Albert, ids: [u64], threads: u64,
-    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    stop: voice.Stop, image: [u8]) -> Vec<f32> needs { std.tasks.Tasks } {
     let e = Vec.with_capacity<f32>(ids.len() * 128)
     for t in 0..ids.len() {
         for c in 0..128 {
             e.push(a.tokens[ids[t] * 128 + c] + a.types[c] + a.positions[t * 128 + c])
         }
     }
-    let x = a.mapping.linear(normalize_text(a.norm, e, threads, stop), threads, stop)
+    let x = a.mapping.linear(normalize_text(a.norm, e, threads, stop), threads, stop, image)
     for _ in 0..12 {
         if stop.requested() { break }
-        let h = self_attention(a.attention, x, threads, stop)
+        let h = self_attention(a.attention, x, threads, stop, image)
         if stop.requested() { break }
-        x = feed_forward(a.ffn, h, threads, stop)
+        x = feed_forward(a.ffn, h, threads, stop, image)
     }
     x
 }

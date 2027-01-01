@@ -9,6 +9,8 @@ priv struct BiLstm {
 }
 
 priv fn gates(t: voice.Tensors, key: str, suffix: str, width: u64) -> Filter fails { voice.ModelError } {
+    let at = t.tile_offset("$key.weight_$suffix", [512, width])?
+    if at != 0 { return image_filter(at, text_weight(t, "$key.bias_$suffix", [512])?, width, 512, 1) }
     Filter.new(text_weight(t, "$key.weight_$suffix", [512, width])?,
         text_weight(t, "$key.bias_$suffix", [512])?, width, 1)
 }
@@ -23,20 +25,20 @@ priv fn bi_lstm(t: voice.Tensors, key: str, width: u64) -> BiLstm fails { voice.
 }
 
 priv fn bidirectional(layer: BiLstm, x: [f32], threads: u64,
-    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
-    let a = layer.input.linear(x, threads, stop)
-    let b = layer.reverse_input.linear(x, threads, stop)
+    stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
+    let a = layer.input.linear(x, threads, stop, image)
+    let b = layer.reverse_input.linear(x, threads, stop, image)
     let forward: Vec<f32> = []
     let backward: Vec<f32> = []
     if threads > 1 && std.tasks.Tasks.width() > 1 {
         scope {
-            let job = fork { recurrent_steps(a, layer.recurrent, false, stop) }
-            backward = recurrent_steps(b, layer.reverse_recurrent, true, stop)
+            let job = fork { recurrent_steps(a, layer.recurrent, false, stop, image) }
+            backward = recurrent_steps(b, layer.reverse_recurrent, true, stop, image)
             forward = std.tasks.Task.join_ok(move job)
         }
     } else {
-        forward = recurrent_steps(a, layer.recurrent, false, stop)
-        backward = recurrent_steps(b, layer.reverse_recurrent, true, stop)
+        forward = recurrent_steps(a, layer.recurrent, false, stop, image)
+        backward = recurrent_steps(b, layer.reverse_recurrent, true, stop, image)
     }
     let y = Vec.with_capacity<f32>(forward.len() * 2)
     for t in 0..forward.len() / 128 {
@@ -62,11 +64,8 @@ priv fn load_text_encoder(t: voice.Tensors, threads: u64) -> TextEncoder
     let layers: Vec<TextConv> = []
     for i in 0..3 {
         let key = "text_encoder.cnn.$i"
-        let g = text_weight(t, "$key.0.weight_g", [256, 1, 1])?
-        let v = text_weight(t, "$key.0.weight_v", [256, 256, 5])?
-        let w = join_weights(g, v, threads)
         layers.push(TextConv {
-            filter: prepare(w, text_weight(t, "$key.0.bias", [256])?, 256, 5, threads)
+            filter: sound_conv(t, "$key.0", 256, 256, 5, threads)?
             norm: TextNorm {
                 scale: text_weight(t, "$key.1.gamma", [256])?.to_vec()
                 bias: text_weight(t, "$key.1.beta", [256])?.to_vec()
@@ -82,16 +81,16 @@ priv fn load_text_encoder(t: voice.Tensors, threads: u64) -> TextEncoder
 }
 
 priv fn encode_text(e: TextEncoder, ids: [u64], threads: u64,
-    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    stop: voice.Stop, image: [u8]) -> Vec<f32> needs { std.tasks.Tasks } {
     let x = Vec.with_capacity<f32>(ids.len() * 256)
     for id in ids {
         for c in 0..256 { x.push(e.embeddings[id * 256 + c]) }
     }
     for layer in e.layers {
         if stop.requested() { return [] }
-        let y = layer.filter.conv(x, 1, 2, 1, threads, stop)
+        let y = layer.filter.conv(x, 1, 2, 1, threads, stop, image)
         x = normalize_text(layer.norm, y, threads, stop)
         for v in mut x { if v < 0.0 { v *= 0.2 } }
     }
-    bidirectional(e.recurrent, x, threads, stop)
+    bidirectional(e.recurrent, x, threads, stop, image)
 }

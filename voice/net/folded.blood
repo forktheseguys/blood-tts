@@ -17,14 +17,18 @@ priv fn folded(w: voice.Tensors, prefix: str, rows: u64, cols: u64, k: u64, thre
 
 priv fn sound_conv(w: voice.Tensors, prefix: str, inputs: u64, outputs: u64, k: u64, threads: u64)
     -> Filter needs { std.tasks.Tasks } fails { voice.ModelError } {
-    let matrix = folded(w, prefix, outputs, inputs, k, threads)?
+    let at = w.tile_offset("$prefix.weight_v", [outputs, inputs, k])?
     let bias = sound_tensor(w, "$prefix.bias", [outputs])?
+    if at != 0 { return image_filter(at, bias, inputs, outputs, k) }
+    let matrix = folded(w, prefix, outputs, inputs, k, threads)?
     prepare(matrix, bias, inputs, k, threads)
 }
 
 priv fn plain_conv(w: voice.Tensors, prefix: str, inputs: u64, outputs: u64, k: u64)
     -> Filter fails { voice.ModelError } {
-    let matrix = sound_tensor(w, "$prefix.weight", [outputs, inputs, k])?
+    let at = w.tile_offset("$prefix.weight", [outputs, inputs, k])?
     let bias = sound_tensor(w, "$prefix.bias", [outputs])?
+    if at != 0 { return image_filter(at, bias, inputs, outputs, k) }
+    let matrix = sound_tensor(w, "$prefix.weight", [outputs, inputs, k])?
     Filter.new(matrix, bias, inputs, k)
 }

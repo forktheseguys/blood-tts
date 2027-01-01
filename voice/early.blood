@@ -43,9 +43,9 @@ priv fn begin_wave(mut t: Stream, m: Speech, plan: Plan, threads: u64, stop: Sto
         return
     }
     let style = m.styles.row(t.key, plan.durations.len())?
-    let frames = m.weights.decode(plan, style, threads, stop)?
+    let frames = m.weights.decode(plan, style, threads, stop, m.image)?
     let prefix = m.weights.window(frames, style, Noise.seeded(2718),
-        windows(total, first, t.speed), 0, threads, stop)?
+        windows(total, first, t.speed), 0, threads, stop, m.image)?
     let end = prefix.len()
     let early = trim_wave(move prefix, plan.durations[0], stop)?
     // Leave 50 ms beside the probe boundary. Hold back another 30 ms to mix.
@@ -62,7 +62,7 @@ priv fn resume_wave(mut t: Stream, m: Speech, rest: Remaining, threads: u64, sto
     needs { std.tasks.Tasks } fails { ModelError, BadNoise } {
     let style = m.styles.row(t.key, rest.durations.len())?
     let wave = m.weights.wave(rest.frames.coarse, rest.frames.f0, style,
-        Noise.seeded(2718), threads, stop)?
+        Noise.seeded(2718), threads, stop, m.image)?
     let end = wave_end(wave.len(), rest.durations)
     let exact = finish_wave(move wave, rest.durations, t.speed, stop)?
     // The peaks can differ. Translate the absolute splice into file coordinates

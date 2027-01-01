@@ -9,11 +9,11 @@ pub struct SoundFrames {
 }
 
 priv fn coarse_features(w: SoundSide, x: [f32], hz: [f32], energy: [f32], a: [f32], threads: u64,
-    stop: voice.Stop)
+    stop: voice.Stop, image: [u8])
     -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
-    let pitch = w.f0_conv.conv(hz, 2, 1, 1, threads, stop)
-    let level = w.n_conv.conv(energy, 2, 1, 1, threads, stop)
-    let u = w.asr.linear(x, threads, stop)
+    let pitch = w.f0_conv.conv(hz, 2, 1, 1, threads, stop, image)
+    let level = w.n_conv.conv(energy, 2, 1, 1, threads, stop, image)
+    let u = w.asr.linear(x, threads, stop, image)
     let joined = Vec.filled<f32>(pitch.len() * 258, 0.0)
     for t in 0..pitch.len() {
         if t % 128 == 0 { stop.check()? }
@@ -21,7 +21,7 @@ priv fn coarse_features(w: SoundSide, x: [f32], hz: [f32], energy: [f32], a: [f3
         joined[t * 258 + 256] = pitch[t]
         joined[t * 258 + 257] = level[t]
     }
-    let y = residual(w.decoder[0], joined, a, threads, stop)?
+    let y = residual(w.decoder[0], joined, a, threads, stop, image)?
     for j in 0..4 {
         for t in 0..pitch.len() {
             if t % 128 == 0 { stop.check()? }
@@ -30,13 +30,13 @@ priv fn coarse_features(w: SoundSide, x: [f32], hz: [f32], energy: [f32], a: [f3
                 for i in 0..64 { joined[t * 258 + 192 + i] = u[t * 64 + i] }
             }
         }
-        y = residual(w.decoder[j + 1], joined, a, threads, stop)?
+        y = residual(w.decoder[j + 1], joined, a, threads, stop, image)?
     }
     y
 }
 
 pub fn SoundSide.decode(w: SoundSide, plan: voice.Plan, style: [f32], threads: u64,
-    stop: voice.Stop = voice.Stop.new())
+    stop: voice.Stop = voice.Stop.new(), image: [u8] = "")
     -> SoundFrames needs { std.tasks.Tasks } fails { voice.ModelError } {
     let tokens = plan.durations.len()
     if tokens == 0 || tokens > 512 || plan.text.len() != 256 * tokens ||
@@ -49,9 +49,9 @@ pub fn SoundSide.decode(w: SoundSide, plan: voice.Plan, style: [f32], threads: u
         if d == 0 || d > 51200 - frames { fail .Invalid("sound duration") }
         frames += d
     }
-    let (f0, energy) = curves(w, plan, frames, style[128..], threads, stop)?
+    let (f0, energy) = curves(w, plan, frames, style[128..], threads, stop, image)?
     let text = repeat_tokens(plan.text, 256, plan.durations, frames, stop)?
-    let coarse = coarse_features(w, text, f0, energy, style[..128], threads, stop)?
+    let coarse = coarse_features(w, text, f0, energy, style[..128], threads, stop, image)?
     stop.check()?
     SoundFrames { f0, energy, coarse }
 }

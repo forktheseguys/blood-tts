@@ -28,7 +28,7 @@ priv fn upsample_filter(w: [f32], bias: [f32], inputs: u64, stride: u64) -> Filt
             for tap in 0..2 {
                 for i in 0..inputs {
                     let base = ((i * c + group * 16) * 2 + tap) * stride + phase
-                    for j in 0..16 { f.data[at + j] = w[base + j * 2 * stride] }
+                    for j in 0..16 { std.bytes.store_u32_le_slice(mut f.data, (at + j) * 4, w[base + j * 2 * stride].to_bits()) }
                     at += 16
                 }
             }
@@ -38,7 +38,7 @@ priv fn upsample_filter(w: [f32], bias: [f32], inputs: u64, stride: u64) -> Filt
 }
 
 // Keep the two half-strides of padding; the next pass reads the center.
-priv fn upsample(f: Filter, x: [f32], threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+priv fn upsample(f: Filter, x: [f32], threads: u64, stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
     let c = f.inputs / 2
     let pairs = Vec.filled<f32>(2 * x.len() + f.inputs, 0.0)
     for row in 0..x.len() / c {
@@ -47,7 +47,7 @@ priv fn upsample(f: Filter, x: [f32], threads: u64, stop: voice.Stop) -> Vec<f32
         let _ = std.slice.copy_from(mut pairs[row * 2 * c..], src)
         let _ = std.slice.copy_from(mut pairs[(row * 2 + 3) * c..], src)
     }
-    f.linear(pairs, threads, stop)
+    f.linear(pairs, threads, stop, image)
 }
 
 /// One kernel per channel [channels,1,kernel]. Right-hand output padding = extra.

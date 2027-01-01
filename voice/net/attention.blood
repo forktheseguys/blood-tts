@@ -9,6 +9,8 @@ priv fn text_weight(t: voice.Tensors, key: str, dims: [u64]) -> [f32] fails { vo
 
 priv fn projection(t: voice.Tensors, key: str, inputs: u64, outputs: u64) -> Filter
     fails { voice.ModelError } {
+    let at = t.tile_offset("$key.weight", [outputs, inputs])?
+    if at != 0 { return image_filter(at, text_weight(t, "$key.bias", [outputs])?, inputs, outputs, 1) }
     Filter.new(text_weight(t, "$key.weight", [outputs, inputs])?,
         text_weight(t, "$key.bias", [outputs])?, inputs, 1)
 }
@@ -143,14 +145,14 @@ priv struct Attention {
     priv head: u64
 }
 
-priv fn output_rows(a: Attention, x: [f32], y: [f32], threads: u64, stop: voice.Stop)
+priv fn output_rows(a: Attention, x: [f32], y: [f32], threads: u64, stop: voice.Stop, image: [u8] = "")
     -> Vec<f32> needs { std.tasks.Tasks } {
     let c = a.out.outputs
     let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
     let out = Vec.filled<f32>(x.len(), 0.0)
     let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
     parallel_rows(mut out, n * c) { job, mut dst =>
-        evaluate_rows(a.out, y, win, job * n, mut dst, stop)
+        evaluate_rows(a.out, y, win, job * n, mut dst, stop, image)
         residual_rows(x[job * n * c..], mut dst, a.norm, stop)
     }
     out
@@ -167,7 +169,7 @@ priv fn apply_attention(a: Attention, x: [f32], keys: [f32], values: [f32], thre
 // The attention pass needs the full three matrices. Share one parallel
 // dispatch over their stacked rows, splitting any job that straddles a
 // projection boundary rather than padding the token axis.
-priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice.Stop)
+priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice.Stop, image: [u8] = "")
     -> Vec<f32> needs { std.tasks.Tasks } {
     let c = q.outputs
     let rows = x.len() / c
@@ -180,9 +182,9 @@ priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice
             let row = job * n + at / c
             let start = row % rows
             let end = std.num.min(dst.len(), at + (rows - start) * c)
-            if row < rows { evaluate_rows(q, x, win, start, mut dst[at..end], stop) }
-            else if row < 2 * rows { evaluate_rows(k, x, win, start, mut dst[at..end], stop) }
-            else { evaluate_rows(v, x, win, start, mut dst[at..end], stop) }
+            if row < rows { evaluate_rows(q, x, win, start, mut dst[at..end], stop, image) }
+            else if row < 2 * rows { evaluate_rows(k, x, win, start, mut dst[at..end], stop, image) }
+            else { evaluate_rows(v, x, win, start, mut dst[at..end], stop, image) }
             at = end
         }
     }
@@ -190,12 +192,12 @@ priv fn qkv(q: Filter, k: Filter, v: Filter, x: [f32], threads: u64, stop: voice
 }
 
 priv fn self_attention(a: Attention, x: [f32], threads: u64,
-    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
     let n = x.len()
-    let z = qkv(a.query, a.key, a.value, x, threads, stop)
+    let z = qkv(a.query, a.key, a.value, x, threads, stop, image)
     let values = z.view_of()
     let y = attend(values[..n], values[n..2 * n], values[2 * n..], a.query.outputs, a.head, threads, stop)
-    output_rows(a, x, y, threads, stop)
+    output_rows(a, x, y, threads, stop, image)
 }
 
 priv struct FeedForward {
@@ -206,7 +208,7 @@ priv struct FeedForward {
 }
 
 priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
-    stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } {
+    stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } {
     let c = f.up.inputs
     let n = (work_rows(x.len() / c, threads) + 3) / 4 * 4
     let out = Vec.filled<f32>(x.len(), 0.0)
@@ -215,7 +217,7 @@ priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
     // returning the job, without a shared intermediate or a second dispatch.
     parallel_rows(mut out, n * c) { job, mut dst =>
         let hidden = Vec.filled<f32>(dst.len() / c * f.up.outputs, 0.0)
-        evaluate_rows(f.up, x, win, job * n, mut hidden, stop)
+        evaluate_rows(f.up, x, win, job * n, mut hidden, stop, image)
         let i: u64 = 0
         while i < hidden.len() {
             if i % 4096 == 0 && stop.requested() { return }
@@ -224,7 +226,7 @@ priv fn feed_forward(f: FeedForward, x: [f32], threads: u64,
             store4(y, mut hidden, i)
             i += 4
         }
-        evaluate_rows(f.down, hidden, win, 0, mut dst, stop)
+        evaluate_rows(f.down, hidden, win, 0, mut dst, stop, image)
         residual_rows(x[job * n * c..], mut dst, f.norm, stop)
     }
     out

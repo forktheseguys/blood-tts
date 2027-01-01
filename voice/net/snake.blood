@@ -90,11 +90,11 @@ priv struct SnakeGroup {
 // A job normalizes just its rows and the convolution's left and right
 // margins. Missing margins at utterance boundaries remain zero padding.
 priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], style: [f32],
-    rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop)
+    rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop, image: [u8] = "")
     needs { std.tasks.Tasks } fails { voice.ModelError } {
     let c = layer.filter.inputs
     let stats = snake_stats(src, rows, c, stop)
-    let params = layer.norm.fc.linear(style, 1, stop)
+    let params = layer.norm.fc.linear(style, 1, stop, image)
     let groups = Vec.with_capacity<SnakeGroup>(c / 4)
     for g in 0..c / 4 {
         let i = g * 4
@@ -131,7 +131,7 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
                 }
             }
             evaluate_rows(layer.filter, z.view_of()[..(hi - lo) * c], win, start - lo,
-                mut y[..count], stop)
+                mut y[..count], stop, image)
             save_tile(mut batch[b], y.view_of()[..count], add, stop)
         }
     }
@@ -141,7 +141,7 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
 // Alternate two tile sets. The second layer of each pair adds to its own
 // destination, which still holds the unmodified residual from the first.
 priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
-    stop: voice.Stop, mut a: [SnakeTile], mut b: [SnakeTile])
+    stop: voice.Stop, mut a: [SnakeTile], mut b: [SnakeTile], image: [u8] = "")
     needs { std.tasks.Tasks } fails { voice.ModelError } {
     let c = layers[0].filter.inputs
     let rows = x.len() / c
@@ -154,7 +154,7 @@ priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
         }
     }
     for j in 0..3 {
-        snake_layer(layers[2 * j], a, mut b, style, rows, 1 + 2 * j, false, threads, stop)?
-        snake_layer(layers[2 * j + 1], b, mut a, style, rows, 1, true, threads, stop)?
+        snake_layer(layers[2 * j], a, mut b, style, rows, 1 + 2 * j, false, threads, stop, image)?
+        snake_layer(layers[2 * j + 1], b, mut a, style, rows, 1, true, threads, stop, image)?
     }
 }

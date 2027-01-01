@@ -15,18 +15,18 @@ priv fn repeat_tokens(x: [f32], width: u64, durations: [u64], frames: u64,
     y
 }
 
-priv fn sound_curve(layer: Curve, x: [f32], p: [f32], threads: u64, stop: voice.Stop)
+priv fn sound_curve(layer: Curve, x: [f32], p: [f32], threads: u64, stop: voice.Stop, image: [u8])
     -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
-    let a = residual(layer.first, x, p, threads, stop)?
-    let b = residual(layer.up, a, p, threads, stop)?
-    let c = residual(layer.last, b, p, threads, stop)?
-    layer.proj.linear(c, threads, stop)
+    let a = residual(layer.first, x, p, threads, stop, image)?
+    let b = residual(layer.up, a, p, threads, stop, image)?
+    let c = residual(layer.last, b, p, threads, stop, image)?
+    layer.proj.linear(c, threads, stop, image)
 }
 
-priv fn curves(w: SoundSide, plan: voice.Plan, frames: u64, p: [f32], threads: u64, stop: voice.Stop)
+priv fn curves(w: SoundSide, plan: voice.Plan, frames: u64, p: [f32], threads: u64, stop: voice.Stop, image: [u8])
     -> (Vec<f32>, Vec<f32>) needs { std.tasks.Tasks } fails { voice.ModelError } {
     let x = repeat_tokens(plan.prosody, 384, plan.durations, frames, stop)?
-    let both = bidirectional(w.shared, x, threads, stop)
+    let both = bidirectional(w.shared, x, threads, stop, image)
     stop.check()?
-    (sound_curve(w.pitch, both, p, threads, stop)?, sound_curve(w.energy, both, p, threads, stop)?)
+    (sound_curve(w.pitch, both, p, threads, stop, image)?, sound_curve(w.energy, both, p, threads, stop, image)?)
 }

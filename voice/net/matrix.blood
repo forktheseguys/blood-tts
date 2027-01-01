@@ -4,9 +4,9 @@ namespace voice.net
 // 4 rows x 16 outputs. Reuse each weight load four times. Caller has
 // proved the whole window valid and the products fit the packed buffers.
 @overflow(wrap)
-priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u64) {
+priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u64, image: [u8]) {
     let step = win.stride * f.inputs
-    let w = f.data.view_of()
+    let w = weights(f, image)
     let o: u64 = 0
     let p: u64 = 0
     while o < f.outputs {
@@ -29,16 +29,16 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
         for k in 0..f.kernel {
             let base = start + k * win.dilation * f.inputs
             for i in 0..f.inputs / 4 {
-                let tile = w[p..p + 64]
+                let tile = w[p * 4..p * 4 + 256]
                 let v0 = load4(x, base + i * 4)
                 let v1 = load4(x, base + i * 4 + step)
                 let v2 = load4(x, base + i * 4 + 2 * step)
                 let v3 = load4(x, base + i * 4 + 3 * step)
                 for lane in 0..4 {
-                    let wa = load4(tile, lane * 16 + 0)
-                    let wb = load4(tile, lane * 16 + 4)
-                    let wc = load4(tile, lane * 16 + 8)
-                    let wd = load4(tile, lane * 16 + 12)
+                    let wa = weight4(tile, lane * 16 + 0)
+                    let wb = weight4(tile, lane * 16 + 4)
+                    let wc = weight4(tile, lane * 16 + 8)
+                    let wd = weight4(tile, lane * 16 + 12)
                     let x0 = splat(std.simd.f32x4.lane(v0, lane))
                     a0 = madd(x0, wa, a0)
                     b0 = madd(x0, wb, b0)
@@ -65,10 +65,10 @@ priv fn four(f: Filter, x: [f32], start: u64, win: Window, mut dst: [f32], at: u
             // Some layers have two extra input channels. Reuse each tail
             // weight across all four rows too, without reading past a row.
             for i in f.inputs / 4 * 4..f.inputs {
-                let wa = load4(w, p)
-                let wb = load4(w, p + 4)
-                let wc = load4(w, p + 8)
-                let wd = load4(w, p + 12)
+                let wa = weight4(w, p)
+                let wb = weight4(w, p + 4)
+                let wc = weight4(w, p + 8)
+                let wd = weight4(w, p + 12)
                 let x0 = splat(x[base + i])
                 let x1 = splat(x[base + i + step])
                 let x2 = splat(x[base + i + 2 * step])

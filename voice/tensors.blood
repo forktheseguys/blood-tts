@@ -12,6 +12,7 @@ priv struct Tensor {
     dims: Vec<u64>
     begin: u64
     end: u64
+    offset: u64
 }
 
 pub struct Tensors {
@@ -48,7 +49,7 @@ priv fn tensor_data(bytes: [u8]) -> (Map<str, Tensor>, [u8]) fails { ModelError 
 // The installer pins this revision by SHA-256. Independent CRCs for the
 // header (including the length) and successive 4 MiB payload blocks let
 // the same workers check for damage and decode mapped bytes in parallel.
-priv fn checkpoint(path: str, threads: u64) -> Tensors
+priv fn checkpoint(path: str, threads: u64, mapped: bool = false) -> Tensors
     needs { std.sys.Fs, std.tasks.Tasks } fails { ModelError } {
     let file = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(path)) catch {
         std.sys.IoError { .. } => fail .Read(path.clone())
@@ -56,11 +57,24 @@ priv fn checkpoint(path: str, threads: u64) -> Tensors
     defer { let _ = try file.close() }
     let bytes = file.view_of()
     if bytes.len() != 67859256 || std.hash.crc32(bytes[..62240]) != 0xe02efde6 { fail .Invalid(path.clone()) }
-    let (index, data) = tensor_data(bytes)?
-    if data.len() != bytes.len() - 62240 { fail .Invalid(path.clone()) }
     let checks = [0x8298a46cu32, 0xd06d55a0, 0x9f05ee9c, 0x6ef09384, 0x73059a0d, 0xdccf3e18,
         0xafcae4ac, 0x70631b4c, 0x2cd3d584, 0xca09b32c, 0x24a77364, 0x11f33c83,
         0x7d82d99b, 0xe0f96c58, 0xc194c77e, 0xf3ab6803, 0x89359b1e]
+    if mapped && threads > 1 && std.tasks.Tasks.width() > 1 {
+        scope {
+            let job = fork { try read_parameters(bytes) }
+            let verified = try check_blocks(bytes[62240..], checks, threads - 1)
+            let params = std.tasks.Task.join_ok(move job)
+            verified?
+            return params?
+        }
+    }
+    let (index, data) = tensor_data(bytes)?
+    if data.len() != bytes.len() - 62240 { fail .Invalid(path.clone()) }
+    if mapped {
+        check_blocks(data, checks, threads)?
+        return compact(move index, data)?
+    }
     let block: u64 = 1048576
     let group = if threads >= std.tasks.Tasks.width() { 1u64 } else { voice.net.chunk_rows(checks.len(), threads) }
     let bad = std.sync.Atomic.new(false)
@@ -113,7 +127,7 @@ priv fn tensor_index(header: [u8], size: u64) -> Map<str, Tensor> fails { std.js
         }
         if count != (b - a) / 4 { fail .Invalid("tensor length") }
         ranges.push((a, b))
-        index.insert(move key, Tensor { dims: info.shape, begin: a / 4, end: b / 4 })
+        index.insert(move key, Tensor { dims: info.shape, begin: a / 4, end: b / 4, offset: 0 })
     }
     if !cursor.at_end() || index.len() == 0 { fail .Invalid("safetensors header") }
     // JSON object order is immaterial. The ranges must partition the payload.
@@ -136,5 +150,12 @@ pub fn Tensors.shape(t: Tensors, name: str) -> [u64] fails { ModelError } {
 
 pub fn Tensors.f32(t: Tensors, name: str) -> [f32] fails { ModelError } {
     let .Some(item) = t.index.get_view(name) else { fail .MissingTensor(name.clone()) }
+    if item.offset != 0 { fail .Invalid("packed matrix: $name") }
     t.values.view_of()[item.begin..item.end]
+}
+
+priv fn read_parameters(bytes: [u8]) -> Tensors fails { ModelError } {
+    let (index, data) = tensor_data(bytes)?
+    if data.len() != bytes.len() - 62240 { fail .Invalid("speech checkpoint header") }
+    compact(move index, data)?
 }

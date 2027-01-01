@@ -2,21 +2,21 @@
 namespace voice.net
 
 priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], style: [f32],
-    threads: u64, stop: voice.Stop) -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
+    threads: u64, stop: voice.Stop, image: [u8] = "") -> Vec<f32> needs { std.tasks.Tasks } fails { voice.ModelError } {
     stop.check()?
     let c = w.noise.outputs
-    let padded = upsample(w.up, x, threads, stop)
+    let padded = upsample(w.up, x, threads, stop, image)
     stop.check()?
     let main = padded.view_of()[w.up.outputs / 2..]
     let y = if level == 0 {
-        w.noise.conv(bins, 6, 3, 1, threads, stop)
+        w.noise.conv(bins, 6, 3, 1, threads, stop, image)
     } else {
-        w.noise.linear(bins, threads, stop)
+        w.noise.linear(bins, threads, stop, image)
     }
     let rows = y.len() / c
     let right = snake_tiles(rows, c)
     let scratch = snake_tiles(rows, c)
-    snake_stack(w.source, y, style, threads, stop, mut right, mut scratch)?
+    snake_stack(w.source, y, style, threads, stop, mut right, mut scratch, image)?
     // Merge the source directly into the input for both branches. The
     // second upsample reflects row 1 to the left of the first real row.
     let n = work_rows(rows, threads)
@@ -34,8 +34,8 @@ priv fn generator_level(w: Level, level: u64, move x: Vec<f32>, bins: [f32], sty
     }
     stop.check()?
     let left = snake_tiles(rows, c)
-    snake_stack(w.left, y, style, threads, stop, mut left, mut scratch)?
-    snake_stack(w.right, y, style, threads, stop, mut right, mut scratch)?
+    snake_stack(w.left, y, style, threads, stop, mut left, mut scratch, image)?
+    snake_stack(w.right, y, style, threads, stop, mut right, mut scratch, image)?
     mix_tiles(left, right, mut y, c, if level == 0 { 0.1 } else { 0.01 }, threads, stop)
     stop.check()?
     y
@@ -64,7 +64,7 @@ priv fn mix_tiles(a: [SnakeTile], b: [SnakeTile], mut y: Vec<f32>, c: u64, slope
 
 /// Time-first 192-channel decoder features and matching pitch, at 80 Hz.
 pub fn SoundSide.wave(w: SoundSide, coarse: [f32], hz: [f32], style: [f32], move noise: voice.Noise,
-    threads: u64, stop: voice.Stop = voice.Stop.new()) -> Vec<f32>
+    threads: u64, stop: voice.Stop = voice.Stop.new(), image: [u8] = "") -> Vec<f32>
     needs { std.tasks.Tasks } fails { voice.ModelError, voice.BadNoise } {
     if hz.len() == 0 || coarse.len() != 192 * hz.len() || style.len() != 256 || threads == 0 {
         fail .Invalid("generator dimensions")
@@ -79,10 +79,10 @@ pub fn SoundSide.wave(w: SoundSide, coarse: [f32], hz: [f32], style: [f32], move
         let v = load4(coarse, i * 4)
         store4(std.simd.f32x4.select(v < splat(0.0), v * splat(0.1), v), mut input, i * 4)
     }
-    let first = generator_level(w.levels[0], 0, move input, bins, style[..128], threads, stop)?
-    let second = generator_level(w.levels[1], 1, move first, bins, style[..128], threads, stop)?
+    let first = generator_level(w.levels[0], 0, move input, bins, style[..128], threads, stop, image)?
+    let second = generator_level(w.levels[1], 1, move first, bins, style[..128], threads, stop, image)?
     stop.check()?
-    let y = w.post.conv(second, 1, 3, 1, threads, stop)
+    let y = w.post.conv(second, 1, 3, 1, threads, stop, image)
     let size = work_rows(y.len() / 22, threads)
     parallel_rows(mut y, size * 22) { _, mut dst =>
         for t in 0..dst.len() / 22 {

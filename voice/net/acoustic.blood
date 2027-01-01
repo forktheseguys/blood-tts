@@ -44,8 +44,10 @@ priv struct Residual {
 priv fn block(w: voice.Tensors, key: str, a: u64, b: u64, learned: bool, up: bool, threads: u64)
     -> Residual needs { std.tasks.Tasks } fails { voice.ModelError } {
     let skip: Option<Filter> = if a == b { .None } else {
-        let matrix = folded(w, "$key.conv1x1", b, a, 1, threads)?
-        .Some(Filter.new(matrix, [], a, 1))
+        let at = w.tile_offset("$key.conv1x1.weight_v", [b, a, 1])?
+        if at != 0 { .Some(image_filter(at, [], a, b, 1)) } else {
+            .Some(Filter.new(folded(w, "$key.conv1x1", b, a, 1, threads)?, [], a, 1))
+        }
     }
     Residual {
         norm1: affine(w, "$key.norm1", a, learned)?
@@ -108,9 +110,12 @@ priv fn load_level(w: voice.Tensors, root: str, level: u64, threads: u64) -> Lev
     let c: u64 = if level == 0 { 96 } else { 48 }
     let width: u64 = if level == 0 { 20 } else { 12 }
     let key = "$root.ups.$level"
-    let matrix = folded(w, key, 2 * c, c, width, threads)?
+    let at = w.tile_offset("$key.weight_v", [2 * c, c, width])?
+    let bias = sound_tensor(w, "$key.bias", [c])?
     Level {
-        up: upsample_filter(matrix, sound_tensor(w, "$key.bias", [c])?, 2 * c, width / 2)
+        up: if at != 0 { image_filter(at, bias, 4 * c, c * width / 2, 1) } else {
+            upsample_filter(folded(w, key, 2 * c, c, width, threads)?, bias, 2 * c, width / 2)
+        }
         noise: plain_conv(w, "$root.noise_convs.$level", 22, c, if level == 0 { 12 } else { 1 })?
         source: stack(w, "$root.noise_res.$level", c, if level == 0 { 7 } else { 11 }, threads)?
         left: stack(w, "$root.resblocks.${2 * level}", c, 3, threads)?

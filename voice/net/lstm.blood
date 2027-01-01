@@ -8,7 +8,7 @@ pub fn lstm(x: [f32], input: Filter, recurrent: Filter, reverse: bool,
     recurrent_steps(input.linear(x, threads, stop), recurrent, reverse, stop)
 }
 
-priv fn recurrent_steps(projected: [f32], recurrent: Filter, reverse: bool, stop: voice.Stop) -> Vec<f32> {
+priv fn recurrent_steps(projected: [f32], recurrent: Filter, reverse: bool, stop: voice.Stop, image: [u8] = "") -> Vec<f32> {
     let n = recurrent.inputs
     let rows = projected.len() / (4 * n)
     let gates = Vec.filled<f32>(4 * n, 0.0)
@@ -19,7 +19,7 @@ priv fn recurrent_steps(projected: [f32], recurrent: Filter, reverse: bool, stop
     for step in 0..rows {
         if stop.requested() { break }
         let t = if reverse { rows - 1 - step } else { step }
-        one(recurrent, h, 0, win, mut gates, 0)
+        one(recurrent, h, 0, win, mut gates, 0, image)
         let at = t * 4 * n
         let i: u64 = 0
         while i + 4 <= n {
