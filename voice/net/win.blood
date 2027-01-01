@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+namespace voice.net
+
+// Winograd F(4,3), points 0, +/-1, +/-2, infinity. Split longer
+// filters into groups of three taps, joined on the channel axis.
+priv fn transform_filter(f: Filter) -> Vec<Filter> {
+    let c = f.inputs
+    let parts = (f.kernel + 2) / 3
+    let out: Vec<Filter> = []
+    let w = f.data.view_of()
+    for _ in 0..6 {
+        out.push(Filter {
+            inputs: parts * c, outputs: c, kernel: 1, offset: 0
+            bias: Vec.filled<f32>(c, 0.0), data: Vec.filled<u8>(parts * c * c * 4, 0)
+        })
+    }
+    for group in 0..c / 16 {
+        for part in 0..parts {
+            for i in 0..c * 4 {
+                let a = ((group * f.kernel + part * 3) * c * 4 + i) * 4
+                let g0 = weight4(w, a)
+                let g1 = if part * 3 + 1 < f.kernel { weight4(w, a + 16 * c) } else { splat(0.0) }
+                let g2 = if part * 3 + 2 < f.kernel { weight4(w, a + 32 * c) } else { splat(0.0) }
+                let low = g0 + g2
+                let high = g0 + splat(4.0) * g2
+                let at = ((group * parts + part) * c * 4 + i) * 16
+                std.simd.f32x4.store(g0 * splat(0.25), mut out[0].data, at)
+                std.simd.f32x4.store((low + g1) * splat(-1.0 / 6.0), mut out[1].data, at)
+                std.simd.f32x4.store((low - g1) * splat(-1.0 / 6.0), mut out[2].data, at)
+                std.simd.f32x4.store((high + g1 * splat(2.0)) * splat(1.0 / 24.0), mut out[3].data, at)
+                std.simd.f32x4.store((high - g1 * splat(2.0)) * splat(1.0 / 24.0), mut out[4].data, at)
+                std.simd.f32x4.store(g2, mut out[5].data, at)
+            }
+        }
+    }
+    out
+}
+
+// Up to 4*d - 1 excess output rows and up to two zero filter taps.
+priv fn win_margin(taps: u64, d: u64) -> u64 {
+    4 * d - 1 + (3 * ((taps + 2) / 3) - taps) * d
+}
+
+// Four outputs per residue class. Batch eight blocks so the transformed
+// input and output buffers stay local; mask only the inverse's final stores.
+@overflow(wrap)
+priv fn win_conv(matrices: [Filter], bias: [f32], x: [f32], dilation: u64, mut y: [f32], mut input: [f32], mut output: [f32],
+    stop: voice.Stop, image: [u8]) {
+    let c = bias.len()
+    let stride = c * dilation
+    let width = matrices[0].inputs
+    let rows = y.len() / c
+    let blocks = (rows + 4 * dilation - 1) / (4 * dilation) * dilation
+    let first: u64 = 0
+    while first < blocks {
+        let n = std.num.min(8u64, blocks - first)
+        let count = (n + 3) / 4 * 4
+        let pitch = count * width
+        for t in 0..n {
+            if stop.requested() { return }
+            let base = ((first + t) / dilation * 4 * dilation + (first + t) % dilation) * c
+            for part in 0..width / c {
+                let start = base + part * 3 * stride
+                let row0 = x[start..start + c]
+                let row1 = x[start + stride..start + stride + c]
+                let row2 = x[start + 2 * stride..start + 2 * stride + c]
+                let row3 = x[start + 3 * stride..start + 3 * stride + c]
+                let row4 = x[start + 4 * stride..start + 4 * stride + c]
+                let row5 = x[start + 5 * stride..start + 5 * stride + c]
+                for j in 0..c / 4 {
+                    let off = j * 4
+                    let x0 = load4(row0, off)
+                    let x1 = load4(row1, off)
+                    let x2 = load4(row2, off)
+                    let x3 = load4(row3, off)
+                    let x4 = load4(row4, off)
+                    let x5 = load4(row5, off)
+                    let a = x4 - x2 * splat(4.0)
+                    let b = x3 - x1 * splat(4.0)
+                    let d = x4 - x2
+                    let e = (x3 - x1) * splat(2.0)
+                    let at = t * width + part * c + j * 4
+                    store4((x0 - x2) * splat(4.0) + d, mut input, at)
+                    store4(a + b, mut input, at + pitch)
+                    store4(a - b, mut input, at + pitch * 2)
+                    store4(d + e, mut input, at + pitch * 3)
+                    store4(d - e, mut input, at + pitch * 4)
+                    store4((x1 - x3) * splat(4.0) + (x5 - x3), mut input, at + pitch * 5)
+                }
+            }
+        }
+        let win = Window { stride: 1, pad: 0, dilation: 1, reverse: false }
+        let size = count * c
+        for i in 0..6 {
+            let src = input[i * pitch..(i + 1) * pitch]
+            for tile in 0..count / 4 {
+                if stop.requested() { return }
+                four(matrices[i], src, tile * 4 * width, win, mut output, i * size + tile * 4 * c, image)
+            }
+        }
+        for t in 0..n {
+            if stop.requested() { return }
+            let base = ((first + t) / dilation * 4 * dilation + (first + t) % dilation) * c
+            for j in 0..c / 4 {
+                let off = t * c + j * 4
+                let a = load4(output, off)
+                let b = load4(output, off + size)
+                let d = load4(output, off + 2 * size)
+                let e = load4(output, off + 3 * size)
+                let h = load4(output, off + 4 * size)
+                let m = load4(output, off + 5 * size)
+                let shift = load4(bias, j * 4)
+                let at = base + j * 4
+                if at < y.len() { store4(a + (b + d) + (e + h) + shift, mut y, at) }
+                if at + stride < y.len() { store4((b - d) + (e - h) * splat(2.0) + shift, mut y, at + stride) }
+                if at + 2 * stride < y.len() { store4((b + d) + (e + h) * splat(4.0) + shift, mut y, at + 2 * stride) }
+                if at + 3 * stride < y.len() { store4((b - d) + (e - h) * splat(8.0) + m + shift, mut y, at + 3 * stride) }
+            }
+        }
+        first += n
+    }
+}

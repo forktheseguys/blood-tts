@@ -98,7 +98,13 @@ pub fn pack_tensor(t: voice.Tensors, key: str, threads: u64) -> Vec<u8>
     if prefix.starts_with("decoder.generator.ups.") {
         return upsample_filter(joined, t.f32("$prefix.bias")?, shape[0], shape[2] / 2).data
     }
-    Filter.new(joined, [], shape[1], shape[2]).data
+    let f = Filter.new(joined, [], shape[1], shape[2])
+    if winograd_key(key) {
+        let data: Vec<u8> = []
+        for matrix in move transform_filter(f) { data.append_copy(matrix.data) }
+        return data
+    }
+    move f.data
 }
 
 priv fn image_filter(offset: u64, bias: [f32], inputs: u64, outputs: u64, kernel: u64) -> Filter {
@@ -107,4 +113,14 @@ priv fn image_filter(offset: u64, bias: [f32], inputs: u64, outputs: u64, kernel
         for i in 0..outputs / bias.len() { let _ = std.slice.copy_from(mut b[i * bias.len()..], bias) }
     }
     Filter { inputs, outputs, kernel, offset, data: [], bias: move b }
+}
+
+priv fn winograd_key(name: str) -> bool {
+    name.starts_with("decoder.generator.") && name.contains(".convs") && name.ends_with(".weight_v")
+}
+
+pub fn tile_bytes(name: str, shape: [u64]) -> u64 {
+    let taps = if shape.len() == 2 { 1u64 } else { shape[2] }
+    let matrices = if winograd_key(name) { 6 * ((taps + 2) / 3) } else { taps }
+    shape[0] * shape[1] * matrices * 4
 }

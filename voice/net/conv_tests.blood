@@ -104,7 +104,7 @@ test "tiled snake matches whole rows through halos and residuals" {
                 scale: samples(c, 300 + k), bias: samples(c, 400 + k)
             }
             layers.push(SnakeStep { norm, alpha: Vec.filled<f32>(c, 1.5),
-                filter: Filter.new(samples(c * c * 11, 500 + k), samples(c, 600 + k), c, 11) })
+                filter: .Direct(Filter.new(samples(c * c * 11, 500 + k), samples(c, 600 + k), c, 11)) })
         }
         for rows in [1u64, 21, 129, 517] {
             let x = samples(c * rows, 50)
@@ -115,9 +115,11 @@ test "tiled snake matches whole rows through halos and residuals" {
                 let b = layers[2 * j + 1]
                 let d = 1 + j * 2
                 adaptive(a.norm, want, style, a.alpha, 1, stop, mut z)?
-                let y = a.filter.conv(z, 1, 5 * d, d, 1, stop)
+                let .Direct(first) = a.filter else { assert false; return }
+                let .Direct(second) = b.filter else { assert false; return }
+                let y = first.conv(z, 1, 5 * d, d, 1, stop)
                 adaptive(b.norm, y, style, b.alpha, 1, stop, mut z)?
-                let v = b.filter.conv(z, 1, 5, 1, 1, stop)
+                let v = second.conv(z, 1, 5, 1, 1, stop)
                 for i in 0..want.len() { want[i] += v[i] }
             }
             let first: Vec<f32> = []
@@ -173,6 +175,32 @@ test "generator phases equal the transposed gather including both partial ends" 
                     let y = upsample(phases, x, threads, voice.Stop.new())
                     let pad = c * stride / 2
                     assert identical(want, y.view_of()[pad..y.len() - pad])
+                }
+            }
+        }
+    }
+}
+
+test "Winograd handles partial last blocks, grouped taps and dilations" {
+    provide { std.tasks.PoolTasks } {
+        let stop = voice.Stop.new()
+        for c in [48u64, 96] {
+            for k in [3u64, 7, 11] {
+                let f = Filter.new(samples(c * c * k, 13), samples(c, 17), c, k)
+                let matrices = transform_filter(f)
+                let input = Vec.filled<f32>(6 * 8 * matrices[0].inputs, 0.0)
+                let output = Vec.filled<f32>(6 * 8 * c, 0.0)
+                for d in [1u64, 3, 5] {
+                    for n in [1u64, 21, 121, 128] {
+                        let x = samples(n * c, n)
+                        let pad = (k / 2) * d
+                        let want = f.conv(x, 1, pad, d, 1, stop)
+                        let z = Vec.filled<f32>((n + 2 * pad + win_margin(k, d)) * c, 0.0)
+                        let _ = std.slice.copy_from(mut z[pad * c..], x.view_of())
+                        let got = Vec.filled<f32>(n * c, 0.0)
+                        win_conv(matrices, f.bias, z, d, mut got, mut input, mut output, stop, "")
+                        for j in 0..got.len() { assert (got[j] - want[j]).abs() < 0.0001 }
+                    }
                 }
             }
         }

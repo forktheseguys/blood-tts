@@ -25,6 +25,7 @@ operations = {
     'spectrum': [('padded.push(x[i])', 16384), ('let r: f32', 256),
                  ('let gain: f32', 256), ('dst[s] /= env[s]', 16384)],
     'block': [('let row = if up', 128)],
+    'win': [('for part in 0..width / c {', 1), ('four(matrices[i]', 1), ('let off = t * c + j', 24)],
     'snake': [('let at = row * c + group', 128), ('let tile = src[t /', 1), ('store4(load4(y, i * 4)', 4096)],
     'generator': [('let src = right[job * n + j]', 1), ('let avg = (load4', 4096),
                   ('let v = load4(coarse', 4096),

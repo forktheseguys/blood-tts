@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 namespace voice
 
-// Version 1 mirrors the byte offsets of the pinned speech checkpoint.
+// Version 2 concatenates tiles in the pinned checkpoint header order.
 // Complete groups of 16 outputs become direct SIMD tiles; keep the small
 // parameters, embeddings and ragged matrices in the original loader.
-priv const PACK_HEADER: str = "blood-tts/speech.pack v1 f32le x16\nkitten_tts_2_nano_en.safetensors sha256 fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7\n"
+priv const PACK_HEADER: str = "blood-tts/speech.pack v2 f32le x16\nkitten_tts_2_nano_en.safetensors sha256 fbc62944a26767ac019fddd5cd1eda54005c6c5c1ab6e6cd7ece61b567d8c0a7\n"
 priv const PACK_START: u64 = 192
-priv const PACK_SIZE: u64 = 67797016
+priv const PACK_SIZE: u64 = 70374528
 
 priv fn tiled(name: str, dims: [u64]) -> bool {
     dims.len() >= 2 && dims[0] % 16 == 0 && dims[1] > 1 &&
@@ -34,13 +34,16 @@ pub fn prepare_speech(folder: str, threads: u64) needs { std.sys.Fs, std.tasks.T
     let t = checkpoint("$folder/kitten_tts_2_nano_en.safetensors", threads)?
     let out = std.bytes.Bytes.zeroed(PACK_START + PACK_SIZE)
     out.copy_from_str(0, PACK_HEADER, 0, PACK_HEADER.len())
+    let at = PACK_START
     for key in t.index.keys_view() {
         let .Some(item) = t.index.get_view(key) else { fail .MissingTensor(key.clone()) }
         if !tiled(key, item.dims) { continue }
         let tile = voice.net.pack_tensor(t, key, threads)?
-        if tile.len() != 4 * (item.end - item.begin) { fail .Invalid(key.clone()) }
-        out.copy_from_slice(PACK_START + 4 * item.begin, tile, 0, tile.len())
+        if tile.len() != voice.net.tile_bytes(key, item.dims) { fail .Invalid(key.clone()) }
+        out.copy_from_slice(at, tile, 0, tile.len())
+        at += tile.len()
     }
+    if at != out.len() { fail .Invalid("tile size") }
     check_image(out.view_of(), threads)?
     std.sys.Fs.write_atomic("$folder/speech.pack", out.view_of())?
 }
@@ -50,10 +53,10 @@ priv fn check_image(image: [u8], threads: u64) needs { std.tasks.Tasks } fails {
     if image.len() != PACK_START + PACK_SIZE || !std.bytes.eq(image[..PACK_HEADER.len()], PACK_HEADER) {
         fail .Invalid("incompatible speech.pack")
     }
-    let checks = [0xa0352334u32, 0x9a656ffd, 0xd649e08d, 0xed01b362, 0xd77d9125,
-        0xa32a5e42, 0x25a24629, 0x46e0f0b0, 0xc757cda, 0xe33d52fd,
-        0x1687c073, 0xd829abc5, 0x1fc335b3, 0xe685c89e, 0xf06f1019,
-        0xa8065bf5, 0x1af5277f]
+    let checks = [0x5704106fu32, 0x78863245, 0x451f0831, 0x2df01c4a, 0xfc129237,
+        0x42095242, 0x2ab87818, 0x313a77c7, 0xe9821145, 0x383cbd84,
+        0xcc54e376, 0xd95ca0ba, 0xce02d2bc, 0x85c0169b, 0x42f3cbc1,
+        0x7bf9658a, 0x6d04ae90]
     check_blocks(image, checks, threads)?
 }
 
@@ -78,17 +81,20 @@ priv fn compact(move index: Map<str, Tensor>, data: [u8]) -> Tensors fails { Mod
 
 priv fn decode_small(keys: [str], mut entries: [Tensor], data: [u8]) -> Vec<f32> fails { ModelError } {
     let values: Vec<f32> = []
+    let at = PACK_START
     for i in 0..entries.len() {
         let begin = 4 * entries[i].begin
         let end = 4 * entries[i].end
         if tiled(keys[i], entries[i].dims) {
-            entries[i].offset = PACK_START + begin
+            entries[i].offset = at
+            at += voice.net.tile_bytes(keys[i], entries[i].dims)
         } else {
             entries[i].begin = values.len()
             values.append_copy(floats(data[begin..end])?)
             entries[i].end = values.len()
         }
     }
+    if at != PACK_START + PACK_SIZE { fail .Invalid("tile size") }
     values
 }
 

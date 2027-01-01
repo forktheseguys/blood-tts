@@ -103,7 +103,7 @@ priv struct SnakeGroup {
 priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], style: [f32],
     rows: u64, dilation: u64, add: bool, threads: u64, stop: voice.Stop, image: [u8], final_rows: u64)
     needs { std.tasks.Tasks } fails { voice.ModelError } {
-    let c = layer.filter.inputs
+    let c = layer.alpha.len()
     let stats = snake_stats(src, rows, c, stop)
     let params = layer.norm.fc.linear(style, 1, stop, image)
     let groups = Vec.with_capacity<SnakeGroup>(c / 4)
@@ -116,18 +116,31 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
             alpha: load4(layer.alpha, i)
         })
     }
-    let pad = (layer.filter.kernel / 2) * dilation
+    let taps = match layer.filter {
+        .Direct(f) => f.kernel
+        .Winograd { taps, .. } => taps
+    }
+    let pad = (taps / 2) * dilation
     let win = Window { stride: 1, pad, dilation, reverse: false }
     let tiles = if final_rows == 0 { dst.len() } else { (final_rows + TILE_ROWS - 1) / TILE_ROWS }
     let n = work_rows(tiles, threads)
     std.tasks.par_for_chunks_mut(mut dst[..tiles], n) { job, mut batch =>
-        let z = Vec.filled<f32>((TILE_ROWS + 2 * pad) * c, 0.0)
+        let z = Vec.filled<f32>((TILE_ROWS + 2 * pad + win_margin(taps, dilation)) * c, 0.0)
+        let input = Vec.filled<f32>(6 * 8 * ((taps + 2) / 3) * c, 0.0)
+        let output = Vec.filled<f32>(6 * 8 * c, 0.0)
         let y = Vec.filled<f32>(TILE_ROWS * c, 0.0)
         for b in 0..batch.len() {
             let start = (job * n + b) * TILE_ROWS
             let count = batch[b].data.len()
             let lo = std.num.max(start, pad) - pad
             let hi = std.num.min(start + TILE_ROWS + pad, rows)
+            // Left padding occurs only on the first tile of the first job.
+            // Right padding may reuse a previous tile's rows; clear those.
+            let shift = start - lo
+            let used = (pad - shift + hi - lo) * c
+            if used < (TILE_ROWS + 2 * pad) * c {
+                for i in used..(TILE_ROWS + 2 * pad) * c { z[i] = 0.0 }
+            }
             for t in lo..hi {
                 if stop.requested() { return }
                 let tile = src[t / TILE_ROWS].data.view_of()
@@ -139,11 +152,15 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
                     v = madd(v, p.scale, p.bias)
                     v = p.gain * v + p.offset
                     let sine = sin4(v * p.alpha)
-                    store4(v + (sine * sine) / p.alpha, mut z, (t - lo) * c + g * 4)
+                    store4(v + (sine * sine) / p.alpha, mut z, (t - lo + pad - shift) * c + g * 4)
                 }
             }
-            evaluate_rows(layer.filter, z.view_of()[..(hi - lo) * c], win, start - lo,
-                mut y[..count], stop, image)
+            match layer.filter {
+                .Winograd { matrices, bias, .. } => win_conv(matrices, bias, z, dilation,
+                    mut y[..count], mut input, mut output, stop, image)
+                .Direct(f) => evaluate_rows(f, z.view_of()[(pad - shift) * c..used], win, start - lo,
+                    mut y[..count], stop, image)
+            }
             if final_rows == 0 {
                 save_tile(mut batch[b], y.view_of()[..count], add, stop)
             } else {
@@ -164,7 +181,7 @@ priv fn snake_layer(layer: SnakeStep, src: [SnakeTile], mut dst: [SnakeTile], st
 priv fn snake_stack(layers: [SnakeStep], x: [f32], style: [f32], threads: u64,
     stop: voice.Stop, mut a: [SnakeTile], mut b: [SnakeTile], image: [u8] = "")
     needs { std.tasks.Tasks } fails { voice.ModelError } {
-    let c = layers[0].filter.inputs
+    let c = layers[0].alpha.len()
     let rows = x.len() / c
     let n = work_rows(a.len(), threads)
     std.tasks.par_for_chunks_mut(mut a, n) { job, mut batch =>

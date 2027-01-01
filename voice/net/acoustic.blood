@@ -76,10 +76,30 @@ priv fn curve(w: voice.Tensors, key: str, threads: u64) -> Curve needs { std.tas
     }
 }
 
+priv enum SnakeFilter {
+    Direct(Filter)
+    Winograd { taps: u64, bias: Vec<f32>, matrices: Vec<Filter> }
+}
+
 priv struct SnakeStep {
     priv norm: Affine
     priv alpha: Vec<f32>
-    priv filter: Filter
+    priv filter: SnakeFilter
+}
+
+priv fn snake_filter(t: voice.Tensors, key: str, c: u64, taps: u64, threads: u64) -> SnakeFilter
+    needs { std.tasks.Tasks } fails { voice.ModelError } {
+    let at = t.tile_offset("$key.weight_v", [c, c, taps])?
+    let bias = sound_tensor(t, "$key.bias", [c])?
+    if at != 0 {
+        let width = (taps + 2) / 3 * c
+        let matrices: Vec<Filter> = []
+        for i in 0..6 { matrices.push(image_filter(at + i * c * width * 4, [], width, c, 1)) }
+        return .Winograd { taps, bias: bias.to_vec(), matrices }
+    }
+    let f = sound_conv(t, key, c, c, taps, threads)?
+    if c < 48 || c % 16 != 0 { return .Direct(move f) }
+    .Winograd { taps, bias: bias.to_vec(), matrices: transform_filter(f) }
 }
 
 priv fn stack(w: voice.Tensors, key: str, c: u64, kernel: u64, threads: u64) -> Vec<SnakeStep>
@@ -90,7 +110,7 @@ priv fn stack(w: voice.Tensors, key: str, c: u64, kernel: u64, threads: u64) -> 
             layers.push(SnakeStep {
                 norm: affine(w, "$key.adain$step.$j", c, true)?
                 alpha: sound_tensor(w, "$key.alpha$step.$j", [1, c, 1])?.to_vec()
-                filter: sound_conv(w, "$key.convs$step.$j", c, c, kernel, threads)?
+                filter: snake_filter(w, "$key.convs$step.$j", c, kernel, threads)?
             })
         }
     }
