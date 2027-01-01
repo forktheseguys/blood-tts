@@ -2,7 +2,9 @@
 namespace voice.net
 
 priv fn projection_rows(rows: u64, width: u64, threads: u64) -> u64 needs { std.tasks.Tasks } {
-    let tile = if width >= 768 { 6u64 } else { 4u64 }
+    // Give each worker a chance to take a full three-panel job. Below
+    // that size distribute six rows at a time instead.
+    let tile = if width < 768 { 4u64 } else if rows / 18 < threads { 6u64 } else { 18u64 }
     (work_rows(rows, threads) + tile - 1) / tile * tile
 }
 
@@ -11,104 +13,118 @@ priv fn project_rows(f: Filter, x: [f32], win: Window, first: u64, mut dst: [f32
         evaluate_rows(f, x, win, first, mut dst, stop, image)
         return
     }
-    let input = Vec.filled<f32>(8 * f.inputs, 0.0)
     let rows = dst.len() / f.outputs
+    let w = weights(f, image)
+    // Reuse a hot weight panel across up to four groups of six rows.
+    // Eight output groups per poll bounds work by 32 microkernels.
     let t: u64 = 0
     while t < rows {
-        if stop.requested() { return }
-        let at = (first + t) * f.inputs
-        let count = std.num.min(rows - t, 6u64)
-        for k in 0..count {
-            let start = at + k * f.inputs
-            let row = x[start..start + f.inputs]
-            for i in 0..f.inputs { input[i * 8 + k] = row[i] }
+        let count = std.num.min(rows - t, 24u64)
+        for group in 0..f.outputs / 16 {
+            if group % 8 == 0 && stop.requested() { return }
+            let o = group * 16
+            let block = w[o * f.inputs * 4..(o + 16) * f.inputs * 4]
+            let k: u64 = 0
+            while k < count {
+                let a = (first + t + k) * f.inputs
+                six(f, x[a..(first + rows) * f.inputs], mut dst[(t + k) * f.outputs..], block, o)
+                k += 6
+            }
         }
-        six(f, input, mut dst[t * f.outputs..], stop, image)
-        t += 6
+        t += count
     }
 }
 
-// Six independent output rows share each weight. Two input vectors and
-// four weights leave room for all 24 accumulators on Apple silicon.
+// Six vectors of activations, two weights and 24 accumulators fit in
+// 32 registers. Replicate the final input row but never store its copies.
 @overflow(wrap)
-priv fn six(f: Filter, x: [f32], mut dst: [f32], stop: voice.Stop, image: [u8]) {
-    let w = weights(f, image)
+priv fn six(f: Filter, x: [f32], mut dst: [f32], block: [u8], o: u64) {
     let c = f.outputs
-    for group in 0..c / 16 {
-        if group % 32 == 0 && stop.requested() { return }
-        let o = group * 16
-        let block = w[o * f.inputs * 4..(o + 16) * f.inputs * 4]
-        let a0 = load4(f.bias, o + 0)
-        let b0 = load4(f.bias, o + 4)
-        let c0 = load4(f.bias, o + 8)
-        let d0 = load4(f.bias, o + 12)
-        let a1 = a0
-        let b1 = b0
-        let c1 = c0
-        let d1 = d0
-        let a2 = a0
-        let b2 = b0
-        let c2 = c0
-        let d2 = d0
-        let a3 = a0
-        let b3 = b0
-        let c3 = c0
-        let d3 = d0
-        let a4 = a0
-        let b4 = b0
-        let c4 = c0
-        let d4 = d0
-        let a5 = a0
-        let b5 = b0
-        let c5 = c0
-        let d5 = d0
-        for i in 0..f.inputs / 4 {
-            let pair = x[i * 32..i * 32 + 32]
-            let tile = block[i * 256..i * 256 + 256]
-            for lane in 0..4 {
-                let v0 = load4(pair, lane * 8)
-                let v1 = load4(pair, lane * 8 + 4)
-                let wa = weight4(tile, lane * 16 + 0)
-                let wb = weight4(tile, lane * 16 + 4)
-                let wc = weight4(tile, lane * 16 + 8)
-                let wd = weight4(tile, lane * 16 + 12)
-                let x0 = splat(std.simd.f32x4.lane(v0, 0))
-                a0 = madd(x0, wa, a0)
-                b0 = madd(x0, wb, b0)
-                c0 = madd(x0, wc, c0)
-                d0 = madd(x0, wd, d0)
-                let x1 = splat(std.simd.f32x4.lane(v0, 1))
-                a1 = madd(x1, wa, a1)
-                b1 = madd(x1, wb, b1)
-                c1 = madd(x1, wc, c1)
-                d1 = madd(x1, wd, d1)
-                let x2 = splat(std.simd.f32x4.lane(v0, 2))
-                a2 = madd(x2, wa, a2)
-                b2 = madd(x2, wb, b2)
-                c2 = madd(x2, wc, c2)
-                d2 = madd(x2, wd, d2)
-                let x3 = splat(std.simd.f32x4.lane(v0, 3))
-                a3 = madd(x3, wa, a3)
-                b3 = madd(x3, wb, b3)
-                c3 = madd(x3, wc, c3)
-                d3 = madd(x3, wd, d3)
-                let x4 = splat(std.simd.f32x4.lane(v1, 0))
-                a4 = madd(x4, wa, a4)
-                b4 = madd(x4, wb, b4)
-                c4 = madd(x4, wc, c4)
-                d4 = madd(x4, wd, d4)
-                let x5 = splat(std.simd.f32x4.lane(v1, 1))
-                a5 = madd(x5, wa, a5)
-                b5 = madd(x5, wb, b5)
-                c5 = madd(x5, wc, c5)
-                d5 = madd(x5, wd, d5)
-            }
+    let last = x.len() / f.inputs - 1
+    let x0 = x[..f.inputs]
+    let r1 = std.num.min(1u64, last) * f.inputs
+    let x1 = x[r1..r1 + f.inputs]
+    let r2 = std.num.min(2u64, last) * f.inputs
+    let x2 = x[r2..r2 + f.inputs]
+    let r3 = std.num.min(3u64, last) * f.inputs
+    let x3 = x[r3..r3 + f.inputs]
+    let r4 = std.num.min(4u64, last) * f.inputs
+    let x4 = x[r4..r4 + f.inputs]
+    let r5 = std.num.min(5u64, last) * f.inputs
+    let x5 = x[r5..r5 + f.inputs]
+    let a0 = load4(f.bias, o + 0)
+    let b0 = load4(f.bias, o + 4)
+    let c0 = load4(f.bias, o + 8)
+    let d0 = load4(f.bias, o + 12)
+    let a1 = a0
+    let b1 = b0
+    let c1 = c0
+    let d1 = d0
+    let a2 = a0
+    let b2 = b0
+    let c2 = c0
+    let d2 = d0
+    let a3 = a0
+    let b3 = b0
+    let c3 = c0
+    let d3 = d0
+    let a4 = a0
+    let b4 = b0
+    let c4 = c0
+    let d4 = d0
+    let a5 = a0
+    let b5 = b0
+    let c5 = c0
+    let d5 = d0
+    for i in 0..f.inputs / 4 {
+        let v0 = load4(x0, i * 4)
+        let v1 = load4(x1, i * 4)
+        let v2 = load4(x2, i * 4)
+        let v3 = load4(x3, i * 4)
+        let v4 = load4(x4, i * 4)
+        let v5 = load4(x5, i * 4)
+        let tile = block[i * 256..i * 256 + 256]
+        for lane in 0..4 {
+            let wa = weight4(tile, lane * 16 + 0)
+            let wb = weight4(tile, lane * 16 + 4)
+            let u0 = splat(std.simd.f32x4.lane(v0, lane))
+            a0 = madd(u0, wa, a0)
+            b0 = madd(u0, wb, b0)
+            let u1 = splat(std.simd.f32x4.lane(v1, lane))
+            a1 = madd(u1, wa, a1)
+            b1 = madd(u1, wb, b1)
+            let u2 = splat(std.simd.f32x4.lane(v2, lane))
+            a2 = madd(u2, wa, a2)
+            b2 = madd(u2, wb, b2)
+            let u3 = splat(std.simd.f32x4.lane(v3, lane))
+            a3 = madd(u3, wa, a3)
+            b3 = madd(u3, wb, b3)
+            let u4 = splat(std.simd.f32x4.lane(v4, lane))
+            a4 = madd(u4, wa, a4)
+            b4 = madd(u4, wb, b4)
+            let u5 = splat(std.simd.f32x4.lane(v5, lane))
+            a5 = madd(u5, wa, a5)
+            b5 = madd(u5, wb, b5)
+            let wc = weight4(tile, lane * 16 + 8)
+            let wd = weight4(tile, lane * 16 + 12)
+            c0 = madd(u0, wc, c0)
+            d0 = madd(u0, wd, d0)
+            c1 = madd(u1, wc, c1)
+            d1 = madd(u1, wd, d1)
+            c2 = madd(u2, wc, c2)
+            d2 = madd(u2, wd, d2)
+            c3 = madd(u3, wc, c3)
+            d3 = madd(u3, wd, d3)
+            c4 = madd(u4, wc, c4)
+            d4 = madd(u4, wd, d4)
+            c5 = madd(u5, wc, c5)
+            d5 = madd(u5, wd, d5)
         }
-        put(mut dst, o + 0 * c, 16, a0, b0, c0, d0)
-        if dst.len() > 1 * c { put(mut dst, o + 1 * c, 16, a1, b1, c1, d1) }
-        if dst.len() > 2 * c { put(mut dst, o + 2 * c, 16, a2, b2, c2, d2) }
-        if dst.len() > 3 * c { put(mut dst, o + 3 * c, 16, a3, b3, c3, d3) }
-        if dst.len() > 4 * c { put(mut dst, o + 4 * c, 16, a4, b4, c4, d4) }
-        if dst.len() > 5 * c { put(mut dst, o + 5 * c, 16, a5, b5, c5, d5) }
     }
+    put(mut dst, o + 0 * c, 16, a0, b0, c0, d0)
+    if dst.len() > 1 * c { put(mut dst, o + 1 * c, 16, a1, b1, c1, d1) }
+    if dst.len() > 2 * c { put(mut dst, o + 2 * c, 16, a2, b2, c2, d2) }
+    if dst.len() > 3 * c { put(mut dst, o + 3 * c, 16, a3, b3, c3, d3) }
+    if dst.len() > 4 * c { put(mut dst, o + 4 * c, 16, a4, b4, c4, d4) }
+    if dst.len() > 5 * c { put(mut dst, o + 5 * c, 16, a5, b5, c5, d5) }
 }

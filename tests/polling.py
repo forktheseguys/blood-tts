@@ -14,7 +14,7 @@ import sys
 # averages. A missing marker (e.g. after changing a kernel) requires re-audit.
 operations = {
     'conv': [('let start = t * win.stride', 1)],  # up to 4 rows per tile
-    'six': [('let o = group * 16', 32)],  # up to 6 * 2048 * 32 * 16 multiply-adds
+    'six': [('six(f, x[a..', 32)],  # up to 6 * 2048 * 32 * 16 multiply-adds
     'attention': [('let at = t * c', 1), ('let start = h * head', 1), ('let z = load4(hidden, i)', 1024)],
     'lstm': [('one(recurrent, h', 1)],
     # Adaptive affine and snake now run in this same row, under the tighter one-row limit.
